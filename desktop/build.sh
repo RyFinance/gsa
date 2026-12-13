@@ -3,7 +3,7 @@ set -eu
 app="$PWD/dist/GSA.app"
 dest="$app/Contents"
 mkdir -p "$dest/MacOS" "$dest/Resources"
-cp dist/{server.mjs,app.js,style.css,index.html,THIRD-PARTY.txt} "$dest/Resources/"
+cp dist/{server.mjs,app.js,demo.worker.js,style.css,index.html,THIRD-PARTY.txt} "$dest/Resources/"
 cp LICENSE "$dest/Resources/"
 command -v node > "$dest/Resources/node-path"
 cat > "$dest/Info.plist" <<'PLIST'
@@ -14,7 +14,7 @@ cat > "$dest/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>GSA</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.5.0</string>
+<key>CFBundleShortVersionString</key><string>0.6.0</string>
 <key>CFBundleIconFile</key><string>GSA</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>

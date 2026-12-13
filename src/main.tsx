@@ -36,6 +36,7 @@ import { Connections, Dataset } from './datasets.tsx'
 import { Discovery } from './discovery.tsx'
 import { Chart } from './chart.tsx'
 import { Monitor, Sectors, Alerts, Intelligence } from './market.tsx'
+import { DemoView } from './DemoView.tsx'
 import { Portfolio } from './portfolio.tsx'
 import { Trading, BrokerStatus } from './trading/Trading.tsx'
 import { Research } from './research.tsx'
@@ -86,6 +87,7 @@ function Content({ fn, s }: { fn: Fn; s: string }) {
   if (['WORLD', 'MON', 'WEI', 'FX', 'EQS'].includes(fn)) return <Monitor fn={fn} s={s} />
   if (['ECO', 'ERN', 'RV', 'CORR'].includes(fn)) return <Discovery fn={fn} s={s} />
   if (['BOC', 'BLS', 'WB', 'COT', 'FRED', 'TAPE', 'FMP'].includes(fn)) return <Dataset fn={fn} s={s} />
+  if (fn === 'DEMO') return <DemoView />
   if (fn === 'TRADE' || fn === 'PORT') return <Trading s={s} positions={fn === 'PORT'} />
   if (fn === 'SECT') return <Sectors />
   if (fn === 'GP' || fn === 'GIP') return <Chart s={s} intra={fn === 'GIP'} />

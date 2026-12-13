@@ -24,6 +24,12 @@ The app embeds the compiled interface and service, records the local Node execut
 * Check **MDT** before simulating orders. The separate simulator starts with $100,000 of simulated cash and editable example limits. **ORD** sends a local paper market order when the limit is empty. Otherwise the limit must cross the modeled price. Match requests process one clip and recheck eligibility. Check the blotter for rejection, partial fill or open status. **EXEC** stops matching globally, optionally canceling outstanding orders. It never liquidates holdings.
 * The default paper engine uses the last completed daily mark and rejects partial sessions, failed feeds, marks over 96 hours old and observations retrieved over one hour ago. Use **DATA** to refresh. If the current daily bar is still forming, matching is unavailable. This is an end-of-day simulator, not a venue emulator.
 
+## Demo portfolio
+
+Enter **DEMO** or use the DEMO button on the Execution desk. Expand the pane for side-by-side results. Pick Balanced, Defensive or Growth, then select a replay row to see the contribution of each position to the selected period. Each replay starts with a separate $100,000 at the first close and holds fractional units through the last close. SPY is the comparison. Black Friday runs from the previous trading close through November 28, 2025. The April selloff and one-day rebound are separate windows. The dates indicate market moves around each event, without assigning a cause.
+
+Choose a three-, five- or eight-year sample to rerun 10,000 simulated years. Hover over the return distribution to inspect the count in each interval. **Refresh prices** reloads the underlying history. The demo uses public data and a local worker. It cannot submit orders or change broker or simulator holdings. See [simulation assumptions](docs/status.md#demo-risk-model).
+
 ## Chart controls
 
 Wheel or pinch to zoom, then drag to pan. Expand a panel or widen the window to reveal more history at the current zoom. Double-click the plot or use Reset to return to the selected preset. Daily charts fetch up to ten years when you choose 5Y or 10Y or approach the start of the initial two years. Actual coverage depends on listing history and feed availability. Intraday charts use 15-minute bars. Add a symbol in **+ Compare** for percentage price changes from the first common session in view. The visible date range and number of bars appear below the chart.
@@ -43,6 +49,7 @@ Wheel or pinch to zoom, then drag to pan. Expand a panel or widen the window to 
 | NVDA GP, GIP, HP, DVD | Daily bars, extended-session 15-minute bars, price table, distributions and splits |
 | NVDA DES, FA, RV, FIL, CN | Security metadata, annual and quarterly accounts, peer multiples, optional filings and headlines |
 | POS, PORT, RISK, DNA, CORR | Broker positions, marginal variance shares, factor proxies and paired correlations |
+| DEMO | Multi-asset test portfolios, historical events, one-year Monte Carlo and loss contributions |
 | MDT, ALLOC, SCEN | Versioned limits, candidate trades, single-name and market shocks, worst paired day, reverse loss thresholds |
 | TRADE, OMS | Desktop broker account, order review, fills, cancel and revise, emergency stop and audit |
 | ORD, EXEC, AUD | Local order blotter, halt and resume, JSON event export |
@@ -76,12 +83,13 @@ Enter **NVDA GIP**, then choose **Massive** in the source selector. GSA requests
 ```sh
 npm run verify
 npm run qa:models
+npm run qa:demo
 npm run qa:chart
 npm run qa
 npm run desktop
 npm run qa:native
 ```
 
-Unit tests use isolated deterministic test data and temporary SQLite stores. Browser tests require installed Chrome and network access. They use isolated services on ports 8897 and 8898, exercise actual provider responses, submit only to an isolated simulator, restart the service and save local screenshots to the ignored qa-artifacts folder. Delays and outages can cause failures. No market data or test ledgers are checked in.
+Unit tests use isolated deterministic test data and temporary SQLite stores. Browser tests require installed Chrome and network access. They use isolated services on ports 8897, 8898 and 8899, exercise actual provider responses, submit only to an isolated simulator, restart the service and save local screenshots to the ignored qa-artifacts folder. Delays and outages can cause failures. The demo check writes a local report covering all nine combinations to `qa-artifacts/demo-report.md`. No market data or test ledgers are checked in.
 
 See [design and acceptance plan](docs/design.md) and [methods, coverage and gaps](docs/status.md). MIT for original code. The build generates third-party notices and includes them in the app. Charts use [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/).

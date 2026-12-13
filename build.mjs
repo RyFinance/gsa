@@ -10,10 +10,10 @@ await build({
   bundle: true,
 })
 await build({
-  entryPoints: ['src/main.tsx'],
+  entryPoints: { app: 'src/main.tsx', 'demo.worker': 'src/demo.worker.ts' },
   platform: 'browser',
   target: ['safari17'],
-  outfile: 'dist/app.js',
+  outdir: 'dist',
   bundle: true,
   minify: true,
 })

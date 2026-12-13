@@ -1154,3 +1154,78 @@ header .panel-tools {
   overflow: auto;
   scrollbar-width: none;
 }
+.demo {
+  container-type: inline-size;
+}
+.demo .tools {
+  flex-wrap: wrap;
+}
+.demo-table {
+  overflow: auto;
+}
+.demo .note {
+  max-width: none;
+  padding-block: 0.45em;
+}
+.demo-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+.demo-grid > div {
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.demo-grid tbody tr {
+  cursor: pointer;
+}
+.demo-grid button {
+  padding: 0;
+}
+.demo i {
+  margin: 0;
+  border: 0;
+}
+.demo-hist {
+  display: flex;
+  height: 10em;
+  margin: 1em 1em 0;
+  border-bottom: 1px solid var(--line);
+}
+.demo-hist div {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+}
+.demo-hist div:hover {
+  background: var(--hover);
+}
+.demo-hist i {
+  width: calc(100% - 1px);
+}
+.demo-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.4em 1em;
+  color: var(--dim);
+  font: 0.91em var(--mono);
+  position: relative;
+}
+.demo-axis span:nth-child(2) {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.demo-share {
+  position: relative;
+}
+.demo-share i {
+  position: absolute;
+  left: 0;
+  height: 100%;
+  background: #92b5ff33;
+}
+@container (max-width: 1080px) {
+  .demo-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

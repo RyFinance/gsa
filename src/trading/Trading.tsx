@@ -67,7 +67,7 @@ export function Trading({ s, positions = false }: { s: string; positions?: boole
             Simulator
           </button>
         )}
-        {positions && <Nav items={['TRADE', 'RISK', 'ALLOC', 'SCEN']} s={s} />}
+        <Nav items={positions ? ['TRADE', 'RISK', 'ALLOC', 'SCEN', 'DEMO'] : ['DEMO']} s={s} />
         <span className="spacer" />
         {connected ? (
           <>

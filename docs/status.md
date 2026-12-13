@@ -1,4 +1,4 @@
-# Implementation status · v0.5
+# Implementation status · v0.6
 
 ## Operational in this build
 
@@ -7,6 +7,14 @@ The default desks are Markets, Research and Execution. Legacy imported snapshots
 The local terminal, typed commands, native windows, docked panes, persistent layout trees, financial monitor, linked company research, calendars, broker position display, USD valuation, limit checks, paper orders and event storage work independently. The desktop uses AppKit, WKWebView, React and TypeScript. Node runs the SQLite writer and data providers. SQLite transactions atomically record portfolio revisions and events. A unique request ID prevents replay. A stale revision, invalid payload or failed transaction cannot commit a second fill.
 
 The simulator buys and sells whole shares and uses weighted-average cost. Fill model = completed mark × (1 ± (half spread + slippage) / 10,000), rounded to four decimals. Commission is charged per clip. Cash and realized P&L are rounded to cents. Each attempt rechecks all holdings, eligibility, price age, available cash, size, concentration on buys, turnover, restrictions, no shorts and global stop. Open orders do not reserve cash. Only one working order per symbol is allowed in each portfolio. Matching is manual. No settlement queue, tax lots, intrabar price path, borrow, broker reconciliation or automatic corporate-action posting. Account holders must reconcile splits, distributions and cash externally.
+
+## Demo risk model
+
+The DEMO portfolios use SPY, EFA, EEM, IEF, HYG, VNQ, GLD, DBC, UUP, BTC-USD and BIL. These are example allocations chosen in hindsight. Each historical window uses the same starting weights, reinvested distributions through adjusted closes, no rebalancing, no trading costs and no taxes. The windows overlap and cannot be chained. Bitcoin uses UTC closes on US trading dates. This includes weekend changes in the next trading return and leaves a timing difference versus ETF closes. The model omits incomplete bars and requires matching starting and ending dates. A gap against the SPY calendar invalidates a window. Cash-like BIL remains an ETF with variable returns.
+
+The simulation draws 10,000 paths of 252 sessions from the last 756, 1,260 or 2,016 matched returns. Every 10 sessions it draws a uniform starting index with replacement, wrapping through the sample end and truncating the final block to two sessions. Assets share each index. The seed 20250402 is fixed across mixes. Blocks retain short-run dependence and cross-asset moves but do not reproduce every regime, long-term persistence or unprecedented shocks. The sample includes realized trends. All simulated frequencies are conditional on the sample. The historical replays do not use the simulation to forecast past events.
+
+Annualized volatility uses sample daily standard deviation times the square root of 252 at starting weights. A holding’s risk share equals its starting weight times its covariance with the portfolio divided by portfolio variance. Negative shares are possible. Every path compounds each holding separately. Drawdowns track the loss from the highest preceding portfolio value, including the initial balance. Worst 5% averages the 500 lowest terminal portfolio returns, with each asset’s contribution measured in those same paths. This can differ sharply from that asset’s standalone fifth percentile.
 
 ## Methods and experimental results
 

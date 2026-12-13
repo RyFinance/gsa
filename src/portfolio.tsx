@@ -597,7 +597,7 @@ function AccountAnalysis({ fn }: { fn: Fn }) {
   if (!remote && !ctx.b.positions.length)
     return (
       <Empty>
-        Connect an account to analyze positions. <Nav items={['PORT', 'TRADE']} />
+        Connect an account to analyze positions. <Nav items={['PORT', 'TRADE', 'DEMO']} />
       </Empty>
     )
   return (

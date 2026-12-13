@@ -1,6 +1,6 @@
 {
   "name": "gsa",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -17,7 +17,8 @@
     "verify": "npm run check && npm test && npm run build",
     "qa:models": "node tests/models.mjs",
     "qa:chart": "node tests/chart.mjs",
-    "qa:native": "node tests/native.mjs"
+    "qa:native": "node tests/native.mjs",
+    "qa:demo": "node tests/demo.mjs"
   },
   "dependencies": {
     "@stoqey/ib": "^1.6.15",

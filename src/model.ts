@@ -73,6 +73,7 @@ export const functions = {
   FX: 'Currency monitor',
   MON: 'Watchlist',
   EQS: 'Equity screener',
+  DEMO: 'Demo portfolio · Monte Carlo',
   PORT: 'Broker positions',
   RISK: 'Risk attribution',
   ALLOC: 'Allocation optimizer',

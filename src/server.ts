@@ -73,6 +73,7 @@ const assets: Record<string, string> = {
   '/': 'text/html',
   '/style.css': 'text/css',
   '/app.js': 'text/javascript',
+  '/demo.worker.js': 'text/javascript',
 }
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
