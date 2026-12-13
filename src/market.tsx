@@ -20,6 +20,7 @@ import { sd } from './quant.ts'
 import { ArrowUpRight, Star } from 'lucide-react'
 export function Monitor({ fn, s }: { fn: Fn; s: string }) {
   const { feed, pick, watch, star, need, errors, run } = useDesk()
+  const [fold, foldSet] = useState<string[]>([])
   const [group, set] = useState('Global'),
     [sort, order] = useState(''),
     [filter, setFilter] = useState(''),
@@ -72,7 +73,7 @@ export function Monitor({ fn, s }: { fn: Fn; s: string }) {
     dn = moves.filter((x) => x < 0).length
   return (
     <div className="column">
-      <div className="tools">
+      <div className="tools market-filter">
         {fn === 'WORLD' && (
           <select aria-label="Market group" value={group} onChange={(e) => set(e.target.value)}>
             {['Global', ...names, 'Watch'].map((k) => (
@@ -133,78 +134,90 @@ export function Monitor({ fn, s }: { fn: Fn; s: string }) {
               <tbody key={k}>
                 {rows.length > 1 && (
                   <tr className="group">
-                    <td colSpan={metrics.length}>{k}</td>
+                    <td colSpan={metrics.length}>
+                      <button
+                        aria-expanded={!fold.includes(k)}
+                        onClick={() =>
+                          foldSet((old) => (old.includes(k) ? old.filter((v) => v !== k) : [...old, k]))
+                        }
+                      >
+                        <span>{fold.includes(k) ? '▸' : '▾'}</span>
+                        {k}
+                        <small>{a.length}</small>
+                      </button>
+                    </td>
                   </tr>
                 )}
-                {a.map((x) => {
-                  const q = feed[x],
-                    p = last(q),
-                    d = change(q),
-                    v = vals(x)
-                  return (
-                    <tr
-                      key={x}
-                      tabIndex={0}
-                      className={s === x ? 'selected' : ''}
-                      title={
-                        q
-                          ? q.name +
-                            ' • ' +
-                            q.currency +
-                            ' • ' +
-                            stamp(q.asof) +
-                            ' UTC • ' +
-                            q.source +
-                            (q.error ? ' • ' + q.error : '')
-                          : errors[x] || x
-                      }
-                      onDoubleClick={() => run(x + ' GP')}
-                      onClick={() => pick(x)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') pick(x)
-                      }}
-                    >
-                      <td>
-                        {labels[x] || x}{' '}
-                        {q && stale(q) ? (
-                          <small className="dn">OLD</small>
-                        ) : q?.partial ? (
-                          <small>~</small>
-                        ) : null}
-                      </td>
-                      <td>{p == null ? (errors[x] ? 'N/A' : '…') : num(p, x.includes('=X') ? 4 : 2)}</td>
-                      <td className={tone(d)}>{signed(v[2] as number, x.includes('=X') ? 4 : 2)}</td>
-                      <td className={tone(d)}>{pct(d)}</td>
-                      {extended ? (
-                        <>
-                          {[20, 63].map((n) => (
-                            <td key={n} className={tone(change(q, n))}>
-                              {pct(change(q, n))}
-                            </td>
-                          ))}
-                          <td>{pc(v[6] as number)}</td>
-                          <td>{compact(q?.bars.at(-1)?.v)}</td>
-                        </>
-                      ) : (
-                        <td className={tone(change(q, 20))}>
-                          {q && <Spark values={q.bars.slice(-21).map((b) => b.c)} w={62} h={17} />}
-                        </td>
-                      )}
-                      {fn === 'MON' && (
+                {(rows.length === 1 || !fold.includes(k)) &&
+                  a.map((x) => {
+                    const q = feed[x],
+                      p = last(q),
+                      d = change(q),
+                      v = vals(x)
+                    return (
+                      <tr
+                        key={x}
+                        tabIndex={0}
+                        className={s === x ? 'selected' : ''}
+                        title={
+                          q
+                            ? q.name +
+                              ' • ' +
+                              q.currency +
+                              ' • ' +
+                              stamp(q.asof) +
+                              ' UTC • ' +
+                              q.source +
+                              (q.error ? ' • ' + q.error : '')
+                            : errors[x] || x
+                        }
+                        onDoubleClick={() => run(x + ' GP')}
+                        onClick={() => pick(x)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') pick(x)
+                        }}
+                      >
                         <td>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              star(x)
-                            }}
-                          >
-                            ×
-                          </button>
+                          {labels[x] || x}{' '}
+                          {q && stale(q) ? (
+                            <small className="dn">OLD</small>
+                          ) : q?.partial ? (
+                            <small>~</small>
+                          ) : null}
                         </td>
-                      )}
-                    </tr>
-                  )
-                })}
+                        <td>{p == null ? (errors[x] ? 'N/A' : '…') : num(p, x.includes('=X') ? 4 : 2)}</td>
+                        <td className={tone(d)}>{signed(v[2] as number, x.includes('=X') ? 4 : 2)}</td>
+                        <td className={tone(d)}>{pct(d)}</td>
+                        {extended ? (
+                          <>
+                            {[20, 63].map((n) => (
+                              <td key={n} className={tone(change(q, n))}>
+                                {pct(change(q, n))}
+                              </td>
+                            ))}
+                            <td>{pc(v[6] as number)}</td>
+                            <td>{compact(q?.bars.at(-1)?.v)}</td>
+                          </>
+                        ) : (
+                          <td className="spark-cell">
+                            {q && <Spark values={q.bars.slice(-21).map((b) => b.c)} w={62} h={17} />}
+                          </td>
+                        )}
+                        {fn === 'MON' && (
+                          <td>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                star(x)
+                              }}
+                            >
+                              ×
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    )
+                  })}
               </tbody>
             )
           })}
@@ -212,8 +225,7 @@ export function Monitor({ fn, s }: { fn: Fn; s: string }) {
         {!symbols.length && <Empty>Use the star on a chart to add an instrument.</Empty>}
       </div>
       <div className="source">
-        Yahoo Finance · daily · ~ partial · hover for timestamp{' '}
-        <button onClick={() => run('DATA')}>DATA</button>
+        Yahoo Finance · daily · ~ partial <button onClick={() => run('DATA')}>Sources</button>
       </div>
     </div>
   )
@@ -240,7 +252,10 @@ export function Sectors() {
         <tbody>
           {vals.map(({ s, d }) => (
             <tr key={s} title={s + ' · ' + feed[s]?.bars.at(-1)?.date} onClick={() => pick(s)}>
-              <td>{labels[s]}</td>
+              <td>
+                <small>{s}</small>
+                {labels[s]}
+              </td>
               <td className={tone(d)}>
                 <div className="track">
                   <div
@@ -302,15 +317,11 @@ export function Intelligence({ s, fn }: { s: string; fn: Fn }) {
           {d.news.map((n: any) => (
             <a key={n.url} href={n.url} target="_blank" rel="noreferrer">
               <time title={stamp(n.t) + ' UTC'}>
-                {stamp(n.t).slice(5, 10)}
-                <br />
-                {stamp(n.t).slice(-5)}
+                {stamp(n.t).slice(5, 10)} <b>{stamp(n.t).slice(-5)}</b>
               </time>
-              <span>
-                <small>{n.source}</small>
-                {n.title}
-              </span>
-              <ArrowUpRight size={13} />
+              <small title={n.source}>{n.source}</small>
+              <span>{n.title}</span>
+              <ArrowUpRight size={12} />
             </a>
           ))}
         </div>

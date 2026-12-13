@@ -8,11 +8,14 @@ let app = NSApplication.shared
 class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, NSWindowDelegate {
     var windows = [NSWindow]()
     var service: Process?
+    let credentials = Pipe()
     var ready = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let main = NSMenu()
+        main.addItem(withTitle:"Massive API Key…", action:#selector(sessionKey), keyEquivalent:"").target=self
+        main.addItem(NSMenuItem.separator())
         main.addItem(withTitle:"Quit GSA", action:#selector(NSApplication.terminate(_:)), keyEquivalent:"q")
         menu.addItem(withTitle:"GSA", action:nil, keyEquivalent:"").submenu = main
         let edit = NSMenu()
@@ -35,13 +38,34 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
         alert.runModal()
         app.terminate(nil)
     }
+    @objc func sessionKey() {
+        guard ready, service?.isRunning==true else{return}
+        let alert=NSAlert()
+        alert.messageText="Massive Stocks"
+        alert.informativeText="Session only. Use Intraday → Massive for US stocks. Changing or clearing the key takes effect within ten seconds."
+        let field=NSSecureTextField(frame:NSRect(x:0,y:0,width:330,height:26))
+        field.placeholderString="API key"
+        alert.accessoryView=field
+        alert.window.initialFirstResponder=field
+        alert.addButton(withTitle:"Use for session")
+        alert.addButton(withTitle:"Cancel")
+        alert.addButton(withTitle:"Clear key")
+        let choice=alert.runModal()
+        defer { field.stringValue="" }
+        if choice == .alertSecondButtonReturn {return}
+        let key=choice == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in:.whitespacesAndNewlines) : ""
+        if (choice == .alertFirstButtonReturn && key.isEmpty) || key.contains(where:{$0.isWhitespace}) {NSSound.beep();return}
+        do { try credentials.fileHandleForWriting.write(contentsOf:Data((key+"\n").utf8)) }
+        catch { NSSound.beep() }
+    }
     func startService(){
         do {
             let path = try String(contentsOf:resources.appendingPathComponent("node-path"),encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
             let p = Process()
             p.executableURL = URL(fileURLWithPath:path)
             p.arguments = [resources.appendingPathComponent("server.mjs").path]
-            p.environment = ProcessInfo.processInfo.environment.merging(["GSA_PORT":"8876"]){_,fixed in fixed}
+            p.standardInput=credentials
+            p.environment = ProcessInfo.processInfo.environment.merging(["GSA_PORT":"8876","GSA_NATIVE":"1"]){_,fixed in fixed}
             try p.run()
             service=p
             check(40)
@@ -72,7 +96,7 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
         view.navigationDelegate=self
         let screen=NSScreen.main?.visibleFrame.size ?? CGSize(width:1440,height:900)
         let w=NSWindow(contentRect:NSRect(x:0,y:0,width:min(1580,screen.width-36),height:min(1000,screen.height-54)), styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-        w.title="GSA   /   Globally Secured Assets     •     Simulation"
+        w.title="GSA"
         w.contentView=view
         w.minSize=NSSize(width:740,height:510)
         w.appearance=NSAppearance(named:.darkAqua)

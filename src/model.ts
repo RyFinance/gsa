@@ -167,6 +167,7 @@ export type Order = {
   created: number
 }
 export type Book = {
+  snapshot?: boolean
   id: string
   name: string
   cash: number

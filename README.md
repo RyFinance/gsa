@@ -1,6 +1,6 @@
 # GSA · Globally Secured Assets
 
-A local macOS research terminal with a USD paper ledger. This version cannot send broker orders. Its name does not imply protection of capital.
+A local macOS terminal for market research, read-only USD holdings and portfolio analysis. The optional simulator is separate from imported holdings. This version cannot send broker orders. Its name does not imply protection of capital.
 
 ## Start
 
@@ -18,9 +18,9 @@ The app embeds the compiled interface and service, records the local Node execut
 
 * Choose **Markets**. Click a row to link the chart and news. Double-click to chart. Use the star to maintain a watchlist. Sort market columns by clicking their headings.
 * Press **⌘K** or **/** and enter `NVDA US Equity GP`. Enter `SPY` in the comparison field to plot percentage moves from the first common date. Use the chart crosshair, mouse wheel and drag. Press **Shift+Enter** in the command bar to open another panel beside the focused one.
-* Click a panel code to change functions. Drag a divider to resize, drag a header to exchange panes, or use the split, link, window, CSV and expand controls. Esc exits expansion. The + near the workspace tabs duplicates a layout. The settings menu adjusts typography and table spacing. Desks, layouts, linked symbols, pins, history, watchlist and alerts persist in WebKit or browser local storage. Temporary chart ranges, sort order, filters and forms reset. Detached windows are independent.
-* Choose **Portfolio** and **Import CSV**. Set available cash separately. This makes a new account. It does not replace an existing one. Use the account selector to switch. Only USD equities and ETFs support book valuation. CSV takes 1–50 unique symbols, positive quantities and average cost per share including prior commissions. A blank file creates a cash-only account.
-* Check **MDT** before simulating orders. The starting account has $100,000 of simulated cash and editable example limits. **ORD** sends a local paper market order when the limit is empty. Otherwise the limit must cross the modeled price. Match requests process one clip and recheck eligibility. Check the blotter for rejection, partial fill or open status. **EXEC** stops matching globally, optionally canceling outstanding orders. It never liquidates holdings.
+* Click a panel title to change functions. Hover over the header for docking and export controls. Drag a divider to resize, drag a header to exchange panes, or use the split, link, window, CSV and expand controls. Esc exits expansion. The + near the workspace tabs duplicates a layout. The settings menu adjusts typography and table spacing. Desks, layouts, linked symbols, pins, history, watchlist and alerts persist in WebKit or browser local storage. Temporary chart ranges, sort order, filters and forms reset. Detached windows are independent.
+* Choose **Portfolio** and **Import CSV**. Set available cash separately. The default creates a new read-only snapshot. Choose Order simulation explicitly for a simulator portfolio. The server refuses orders against read-only snapshots. Pre-existing simulator accounts keep their original mode. It does not replace an existing one. Use the account selector to switch. Only USD equities and ETFs support book valuation. CSV takes 1–50 unique symbols, positive quantities and average cost per share including prior commissions. A blank file creates a cash-only account.
+* Check **MDT** before simulating orders. The separate simulator starts with $100,000 of simulated cash and editable example limits. **ORD** sends a local paper market order when the limit is empty. Otherwise the limit must cross the modeled price. Match requests process one clip and recheck eligibility. Check the blotter for rejection, partial fill or open status. **EXEC** stops matching globally, optionally canceling outstanding orders. It never liquidates holdings.
 * The default paper engine uses the last completed daily mark and rejects partial sessions, failed feeds, marks over 96 hours old and observations retrieved over one hour ago. Use **DATA** to refresh. If the current daily bar is still forming, matching is unavailable. This is an end-of-day simulator, not a venue emulator.
 
 Example input for testing the CSV format, with illustrative quantities and costs only.
@@ -45,6 +45,12 @@ SPY,5,500
 | ORD, EXEC, AUD | Local order blotter, halt and resume, JSON event export |
 | RLY, EQ, FCST, SHIFT, LAB, EVO | Lead-lag study, explanatory fit, empirical intervals, session gaps, costed replay and experiment archive |
 | HELP | In-app command directory |
+
+## Optional Massive feed
+
+In the Mac menu choose **GSA → Massive API Key…**. The masked value travels over a local process pipe and stays in memory until cleared or the app exits. Use the same menu to clear the key. The status refresh can take ten seconds. For browser-only operation the server also accepts a GSA_MASSIVE_KEY environment variable. Keep credentials outside Git and chat.
+
+Enter **NVDA GIP**, then choose **Massive** in the source selector. GSA requests [US stock aggregates](https://massive.com/docs/rest/stocks/aggregates/custom-bars) via HTTPS with bearer authentication. This view shows the last five available sessions of 15-minute bars, timestamps at bar start. The selected provider is explicit. Access failures appear in the panel. No automatic fallback or streaming connection. Massive data is cached in memory for one minute and throttled to five requests per minute. Daily bars, portfolio analytics and the simulator continue to use the existing daily provider. The subscription controls data latency. A real-time entitlement does not make the chart tick-by-tick.
 
 ## Sources and privacy
 

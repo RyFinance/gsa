@@ -12,11 +12,17 @@ for base in [16,32,128,256,512] {
         c.setFillColor(CGColor(red:0.055,green:0.069,blue:0.09,alpha:1))
         c.addPath(CGPath(roundedRect:CGRect(x:2,y:2,width:28,height:28),cornerWidth:6,cornerHeight:6,transform:nil))
         c.fillPath()
-        c.translateBy(x:5.6,y:26)
-        c.scaleBy(x:0.8,y:-0.8)
-        c.setFillColor(CGColor(red:1,green:0.67,blue:0.25,alpha:1))
-        c.addLines(between:[[7,1],[25,1],[22,6],[10,6],[5,14],[8,19],[17,19],[19,15],[11,15],[14,10],[26,10],[19,24],[5,24],[0,14]].map{CGPoint(x:$0[0],y:$0[1])})
-        c.fillPath()
+        c.setStrokeColor(CGColor(red:0.29,green:0.3,blue:0.33,alpha:1))
+        c.setLineWidth(0.65)
+        for y in [9,16,23] {
+            c.move(to:CGPoint(x:6,y:y))
+            c.addLine(to:CGPoint(x:26,y:y))
+        }
+        c.strokePath()
+        c.setLineWidth(1.9)
+        c.setStrokeColor(CGColor(red:0.57,green:0.71,blue:1,alpha:1))
+        c.addLines(between:[[6,12],[10,16],[14,11],[21,20],[23,18],[26,23]].map{CGPoint(x:$0[0],y:$0[1])})
+        c.strokePath()
         NSGraphicsContext.current=nil
         let name="icon_\(base)x\(base)"+(factor==2 ? "@2x":"")+".png"
         try rep.representation(using:.png,properties:[:])!.write(to:out.appendingPathComponent(name))

@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { type Book, type Feed, type Fn } from './model.ts'
-export type State = { books: Book[]; halt: boolean; events: any[]; now: number }
+export type State = {
+  massive?: { configured: boolean; version: number }
+  books: Book[]
+  halt: boolean
+  events: any[]
+  now: number
+}
 export type Context = {
   feed: Feed
   errors: Record<string, string>
@@ -71,9 +77,9 @@ export async function api(path: string, x?: any) {
   if (!res.ok) throw Error((await res.json().catch(() => null))?.failure || 'Local service unavailable')
   return res.json()
 }
-export function useData(kind: string, s: string) {
+export function useData(kind: string, s: string, session = 0) {
   const { epoch } = useDesk()
-  const key = kind + s + epoch
+  const key = [kind, s, epoch, session].join(':')
   const [r, set] = useState<any>({})
   useEffect(() => {
     if (!kind) return

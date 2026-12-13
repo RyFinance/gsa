@@ -14,25 +14,14 @@ import {
   X,
   RefreshCw,
   Command,
-  ChevronRight,
+  Search,
+  ChevronDown,
+  CornerDownLeft,
   CircleHelp,
-  GripVertical,
   Settings2,
-  OctagonPause,
 } from 'lucide-react'
 import { risk, allocate } from './quant.ts'
-import {
-  type Fn,
-  type Feed,
-  valuation,
-  command,
-  functions,
-  groups,
-  stale,
-  last,
-  valid,
-  change,
-} from './model.ts'
+import { type Fn, type Feed, valuation, command, functions, stale, last, valid } from './model.ts'
 import {
   Desk,
   type Context,
@@ -45,8 +34,6 @@ import {
   csv,
   Empty,
   num,
-  pct,
-  tone,
   stamp,
 } from './ui.tsx'
 import { Discovery } from './discovery.tsx'
@@ -66,7 +53,7 @@ const initial = (): Workspace[] => [
   {
     name: 'Markets',
     symbol: 'NVDA',
-    tree: x(35, pane('WORLD'), y(59, pane('GP'), x(63, pane('NEWS'), pane('SECT')))),
+    tree: x(28, pane('WORLD'), y(60, pane('GP'), x(64, pane('NEWS'), pane('SECT')))),
   },
   {
     name: 'Portfolio',
@@ -102,7 +89,7 @@ const starter = isolated
   ? [{ name: 'Window', symbol: query.get('s') || 'NVDA', tree: pane(single) }]
   : initial()
 function Content({ fn, s }: { fn: Fn; s: string }) {
-  const { feed, errors, run, need } = useDesk()
+  const { feed, errors, run, need, state } = useDesk()
   if (['WORLD', 'MON', 'WEI', 'FX', 'EQS'].includes(fn)) return <Monitor fn={fn} s={s} />
   if (['ECO', 'ERN', 'RV', 'CORR'].includes(fn)) return <Discovery fn={fn} s={s} />
   if (fn === 'SECT') return <Sectors />
@@ -116,6 +103,10 @@ function Content({ fn, s }: { fn: Fn; s: string }) {
         <div className="note">
           Yahoo Finance · daily bars · UTC timestamps · delay unknown · stale after 96 h or provider failure.
           Price actions refresh individually.
+          <br />
+          Massive Stocks ·{' '}
+          {state.massive?.configured ? 'Session key set, access checked on request' : 'No session key'}. GSA
+          menu → Massive API Key… · GIP → Massive.
         </div>
         <table>
           <thead>
@@ -152,7 +143,7 @@ function Content({ fn, s }: { fn: Fn; s: string }) {
         <div className="note">
           Type a symbol and a function, e.g. NVDA US Equity GP. Press / or ⌘K to focus, arrows for history and
           completion, Enter to run, Shift+Enter to split. Esc restores expanded panels. Click a quote to link
-          panels. Double-click to chart. Drag headers to exchange panes. Click a panel code to replace its
+          panels. Double-click to chart. Drag headers to exchange panes. Click a panel title to replace its
           function. Lock a link to pin an instrument. Use + to save a new desk. All trading is simulated.
           Capital is at risk.
         </div>
@@ -264,14 +255,14 @@ function CommandBar({ s, history }: { s: string; history: string[] }) {
   return (
     <div className="command">
       <div className="bar">
-        <ChevronRight size={18} />
+        <Search size={15} />
         <input
           autoComplete="off"
           autoCapitalize="characters"
           aria-label="Command"
           ref={input}
           value={v}
-          placeholder={'Enter command or security   /   ' + s + ' FA'}
+          placeholder="Ticker or function"
           onFocus={() => show(true)}
           onBlur={() => show(false)}
           onChange={(e) => {
@@ -298,9 +289,11 @@ function CommandBar({ s, history }: { s: string; history: string[] }) {
         <kbd>
           <Command size={11} /> K
         </kbd>
-        <button onMouseDown={(e) => e.preventDefault()} onClick={() => go(v || s)}>
-          GO
-        </button>
+        {v && (
+          <button title="Run command" onMouseDown={(e) => e.preventDefault()} onClick={() => go(v || s)}>
+            <CornerDownLeft size={14} />
+          </button>
+        )}
         {focus && (
           <div className="suggest">
             {list.map((k, i) => (
@@ -323,15 +316,6 @@ function CommandBar({ s, history }: { s: string; history: string[] }) {
           </div>
         )}
       </div>
-      <div className="quick">
-        {(
-          ['WORLD', 'GP', 'DES', 'FA', 'NEWS', 'ECO', 'PORT', 'RISK', 'ALLOC', 'ORD', 'LAB', 'HELP'] as Fn[]
-        ).map((k) => (
-          <button key={k} title={functions[k]} onClick={(e) => run(k, e.shiftKey)}>
-            {k}
-          </button>
-        ))}
-      </div>
     </div>
   )
 }
@@ -339,6 +323,25 @@ function App() {
   const key = isolated ? 'window.' + uidWindow : 'main'
   const [workspaces, save] = useSaved(key + '.desks', starter),
     [idx, goTo] = useSaved(key + '.tab', 0)
+  // Update only the old, unmodified default split. Custom desks stay intact.
+  useEffect(() => {
+    const t = workspaces[0]?.tree
+    if (
+      !isolated &&
+      !localStorage.getItem('gsa.layout.v2') &&
+      t &&
+      'dir' in t &&
+      t.ratio === 35 &&
+      'dir' in t.b &&
+      t.b.ratio === 59 &&
+      leaves(t)
+        .map((n) => n.fn)
+        .join() === 'WORLD,GP,NEWS,SECT'
+    ) {
+      save((prev) => prev.map((w, i) => (i === 0 ? { ...w, tree: { ...t, ratio: 28 } } : w)))
+    }
+    if (!isolated) localStorage.setItem('gsa.layout.v2', '1')
+  }, [])
   const [history, remember] = useSaved<string[]>('history', []),
     [font, scale] = useSaved('font', 12),
     [dense, density] = useSaved('dense', false)
@@ -360,7 +363,8 @@ function App() {
   const desk = workspaces[idx] || workspaces[0],
     nodes = leaves(desk.tree),
     symbol = desk.symbol
-  const b = state?.books.find((a) => a.id === account) ?? state?.books[0]
+  const b =
+    state?.books.find((a) => a.id === account) ?? state?.books.find((a) => a.snapshot) ?? state?.books[0]
   function toast(x: string) {
     notify(x)
   }
@@ -519,7 +523,7 @@ function App() {
           className={'split ' + dir}
           style={{
             [dir === 'x' ? 'gridTemplateColumns' : 'gridTemplateRows']:
-              ratio + 'fr 5px ' + (100 - ratio) + 'fr',
+              ratio + 'fr 1px ' + (100 - ratio) + 'fr',
           }}
         >
           {tree(t.a)}
@@ -551,6 +555,7 @@ function App() {
       <section
         key={id}
         id={id}
+        data-fn={fn}
         className={active === id ? 'active' : ''}
         onPointerDown={() => focus(id)}
         onDragOver={(e) => e.preventDefault()}
@@ -563,78 +568,106 @@ function App() {
         }}
       >
         <header draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', id)}>
-          <GripVertical className="grip" size={13} />
-          <select
-            title="Change function"
-            aria-label={'Function ' + fn}
-            value={fn}
-            style={{ width: fn.length * 0.68 + 1.8 + 'em' }}
-            onChange={(e) => edit(id, () => ({ ...t, fn: e.target.value as Fn }))}
-          >
-            {fnKeys.map((f) => (
-              <option key={f} value={f}>
-                {f === fn ? f : f + ' · ' + functions[f]}
-              </option>
-            ))}
-          </select>
-          <h2>
-            {functions[fn]}
-            {flags(fn) && <b> / {s}</b>}
-          </h2>
-          {flags(fn) && (
-            <button
-              title={t.locked ? 'Relink' : 'Pin instrument'}
-              className={t.locked ? '' : 'linked'}
-              onClick={() => edit(id, () => ({ ...t, locked: t.locked ? undefined : s }))}
+          <label className="switcher" title={'Change function · ' + fn}>
+            <h2>
+              {functions[fn]}
+              {flags(fn) && fn !== 'GP' && fn !== 'GIP' && <b> / {s}</b>}
+            </h2>
+            <ChevronDown size={12} />
+            <select
+              aria-label={'Function ' + fn}
+              value={fn}
+              onChange={(e) => edit(id, () => ({ ...t, fn: e.target.value as Fn }))}
             >
-              {t.locked ? <Unlink /> : <Link2 />}
-            </button>
+              {fnKeys.map((f) => (
+                <option key={f} value={f}>
+                  {f + ' · ' + functions[f]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {['GP', 'GIP', 'HP', 'DES', 'FA', 'RV', 'DVD', 'FIL'].includes(fn) && (
+            <div className="rail">
+              {(
+                [
+                  ['GP', 'Chart'],
+                  ['GIP', 'Intraday'],
+                  ['HP', 'History'],
+                  ['DES', 'Overview'],
+                  ['FA', 'Financials'],
+                  ['RV', 'Peers'],
+                  ['DVD', 'Actions'],
+                  ['FIL', 'Filings'],
+                ] as [Fn, string][]
+              ).map(([k, name]) => (
+                <button
+                  key={k}
+                  title={k}
+                  className={fn === k ? 'here' : ''}
+                  onClick={() => edit(id, () => ({ ...t, fn: k }))}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
           )}
-          <button
-            title="Export table CSV"
-            onClick={() => {
-              if (!csv(document.getElementById(id)!, fn + '-' + s))
-                toast('No table in this view. Use HP for historical prices.')
-            }}
-          >
-            <Download />
-          </button>
-          {!zoom && (
-            <>
-              <button title="Split horizontally" onClick={() => edit(id, (n) => x(50, n, pane('MON')))}>
-                <Columns2 />
+          <div className="grip" title="Drag to exchange panels" />
+          <div className="panel-tools">
+            {flags(fn) && (
+              <button
+                title={t.locked ? 'Relink' : 'Pin instrument'}
+                className={t.locked ? '' : 'linked'}
+                onClick={() => edit(id, () => ({ ...t, locked: t.locked ? undefined : s }))}
+              >
+                {t.locked ? <Unlink /> : <Link2 />}
               </button>
-              <button title="Split vertically" onClick={() => edit(id, (n) => y(50, n, pane('NEWS')))}>
-                <Rows2 />
-              </button>
-            </>
-          )}
-          <button
-            title="Open independent window"
-            onClick={() =>
-              window.open(
-                '/?fn=' + fn + '&s=' + encodeURIComponent(s) + '&account=' + b?.id + '&w=' + uid(),
-                '_blank',
-                'width=1030,height=720',
-              )
-            }
-          >
-            <ExternalLink />
-          </button>
-          <button title="Expand or restore" onClick={() => expand(zoom ? '' : id)}>
-            {zoom ? <Minimize2 /> : <Maximize2 />}
-          </button>
-          {nodes.length > 1 && (
+            )}
             <button
-              title="Close panel"
+              title="Export table CSV"
               onClick={() => {
-                edit(id, () => null)
-                expand('')
+                if (!csv(document.getElementById(id)!, fn + '-' + s))
+                  toast('No table in this view. Use HP for historical prices.')
               }}
             >
-              <X />
+              <Download />
             </button>
-          )}
+            {!zoom && (
+              <>
+                <button title="Split horizontally" onClick={() => edit(id, (n) => x(50, n, pane('MON')))}>
+                  <Columns2 />
+                </button>
+                <button title="Split vertically" onClick={() => edit(id, (n) => y(50, n, pane('NEWS')))}>
+                  <Rows2 />
+                </button>
+              </>
+            )}
+            <button
+              title="Open independent window"
+              onClick={() =>
+                window.open(
+                  '/?fn=' + fn + '&s=' + encodeURIComponent(s) + '&account=' + b?.id + '&w=' + uid(),
+                  '_blank',
+                  'width=1030,height=720',
+                )
+              }
+            >
+              <ExternalLink />
+            </button>
+            <button title="Expand or restore" onClick={() => expand(zoom ? '' : id)}>
+              {zoom ? <Minimize2 /> : <Maximize2 />}
+            </button>
+            {nodes.length > 1 && (
+              <button
+                title="Close panel"
+                onClick={() => {
+                  edit(id, () => null)
+                  expand('')
+                }}
+              >
+                <X />
+              </button>
+            )}
+          </div>
         </header>
         <div className="body">
           <Content
@@ -694,12 +727,7 @@ function App() {
     >
       <main className={dense ? 'dense' : ''} style={{ fontSize: font }}>
         <nav>
-          <div className="brand" title="Globally Secured Assets">
-            <svg width="26" height="25" viewBox="0 0 26 25">
-              <path fill="currentColor" d="M7 1H25L22 6H10L5 14L8 19H17L19 15H11L14 10H26L19 24H5L0 14Z" />
-            </svg>
-            GSA
-          </div>
+          <CommandBar s={symbol} history={history} />
           <div className="desks">
             {workspaces.map((w, i) => (
               <button key={i} className={i === idx ? 'current' : ''} onClick={() => tab(i)}>
@@ -731,11 +759,18 @@ function App() {
           >
             <Settings2 size={16} />
           </button>
-          <button className={'mode ' + (state.halt ? 'halt' : '')} onClick={() => run('EXEC')}>
-            {state.halt ? 'HALTED' : 'PAPER'}
+          <button
+            className="icon"
+            title="Refresh market data"
+            onClick={() => {
+              reload()
+              toast('Refreshing observations')
+            }}
+          >
+            <RefreshCw size={15} />
           </button>
-          <button className="stop" title="Halt all paper fills" onClick={() => act({ kind: 'stop' })}>
-            <OctagonPause size={16} />
+          <button className="icon" title="Function directory" onClick={() => run('HELP')}>
+            <CircleHelp size={16} />
           </button>
         </nav>
         {newDesk && (
@@ -754,6 +789,14 @@ function App() {
         )}
         {settings && (
           <div className="popover">
+            <button
+              onClick={() => {
+                config(false)
+                run('DATA')
+              }}
+            >
+              Data sources
+            </button>
             <label>
               Text size{' '}
               <input type="range" min={11} max={15} value={font} onChange={(e) => scale(+e.target.value)} />{' '}
@@ -782,38 +825,34 @@ function App() {
             )}
           </div>
         )}
-        <CommandBar s={symbol} history={history} />
         <div className="workspace">{tree(nodes.find((n) => n.id === zoom) ?? desk.tree)}</div>
         <footer>
-          <button onClick={() => run('EXEC')} className={online ? 'up' : 'dn'}>
-            ● {online ? 'LOCAL' : 'OFFLINE'}
-          </button>
-          <button onClick={() => run('PORT')}>
-            {b.name} · ${num(nav)} · {b.positions.length} held
-          </button>
-          <button onClick={() => run('RISK')}>Vol {r ? num(r.vol * 100, 1) + '%' : '—'}</button>
-          <button onClick={() => run('ALLOC')}>{review}</button>
           <button onClick={() => run('DATA')}>
-            Daily / delayed · {Object.keys(feed).length} loaded{' '}
+            <span className={online ? 'up' : 'dn'}>●</span>
+            {online ? 'Data' : 'Offline'} · {Object.keys(feed).length} symbols{' '}
             {staleCount ? ' · ' + staleCount + ' stale' : ''}{' '}
-            {Object.keys(errors).length ? ' · ' + Object.keys(errors).length + ' errors' : ''}
+            {Object.keys(errors).length ? ' · ' + Object.keys(errors).length + ' unavailable' : ''}
           </button>
+          <span>Daily · delay unknown</span>
+          {b.snapshot && (
+            <>
+              <button onClick={() => run('PORT')}>
+                {b.name} · USD {num(nav)}
+              </button>
+              <button onClick={() => run('RISK')}>Vol {r ? num(r.vol * 100, 1) + '%' : '—'}</button>
+              <button onClick={() => run('ALLOC')}>{review}</button>
+            </>
+          )}
           <span className="spacer" />
-          <span>
-            Active security <b>{symbol}</b>
-          </span>
-          <button
-            title="Refresh marks"
-            onClick={() => {
-              reload()
-              toast('Refreshing daily observations')
-            }}
-          >
-            <RefreshCw size={12} /> Refresh
-          </button>
-          <button onClick={() => run('HELP')}>
-            <CircleHelp size={13} /> Help
-          </button>
+          {state.halt && (
+            <button className="dn" onClick={() => run('EXEC')}>
+              Simulator stopped
+            </button>
+          )}
+          <button onClick={() => run('ECO')}>Economy</button>
+          <button onClick={() => run('ERN')}>Earnings</button>
+          <button onClick={() => run('YC')}>Rates</button>
+          <button onClick={() => run('MON')}>Watchlist</button>
         </footer>
         {msg && (
           <button className="toast" onClick={() => notify('')}>

@@ -138,6 +138,7 @@ export class Store {
         }
       } else if (x.kind === 'import') {
         b = importBook(x.name, x.cash, x.csv)
+        b.snapshot = x.mode !== 'simulation'
       } else if (x.kind === 'experiment' || x.kind === 'forecast') {
         requireThat(x.report && x.report.version, 'Versioned report required')
         if (x.kind === 'forecast') {
@@ -154,6 +155,7 @@ export class Store {
         requireThat(b.rev === x.rev, 'Portfolio changed. Refresh and try again.')
         if (x.kind === 'mandate') mandate(b, x.rules)
         else if (x.kind === 'order' || x.kind === 'step' || x.kind === 'cancel') {
+          requireThat(!b.snapshot, 'Imported holdings are read-only')
           const o = x.kind === 'order' ? ticket(b, x, now) : b.orders.find((o) => o.id === x.orderId)
           requireThat(o && openOrder(o), 'No working order')
           if (x.kind === 'cancel') o.status = 'CANCELED'

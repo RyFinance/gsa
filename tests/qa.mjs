@@ -8,7 +8,7 @@ import { once } from 'node:events'
 const home = mkdtempSync(join(tmpdir(), 'gsa-test-'))
 const start = async () => {
   const server = spawn(process.execPath, ['dist/server.mjs'], {
-    env: { ...process.env, GSA_HOME: home, GSA_PORT: '8897' },
+    env: { ...process.env, GSA_HOME: home, GSA_PORT: '8897', GSA_MASSIVE_KEY: '', GSA_NATIVE: '0' },
   })
   server.stderr.pipe(process.stderr)
   await Promise.race([
@@ -43,10 +43,14 @@ try {
   await page.goto('http://127.0.0.1:8897/')
   await page.locator('.plot canvas').first().waitFor()
   await page.locator('.news a').first().waitFor()
-  await page.waitForFunction(() => document.querySelectorAll('.sector td.up,.sector td.dn').length > 10)
+  await page.waitForFunction(() => document.querySelectorAll('.sector td.up,.sector td.dn').length >= 22)
+  await page.getByRole('button', { name: /Americas/ }).click()
+  await page.getByText('S&P 500', { exact: true }).waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: /Americas/ }).click()
+  assert.equal(await page.locator('nav').getByText('PAPER', { exact: true }).count(), 0)
   await snap('markets')
   await page.getByText('S&P 500', { exact: true }).click()
-  await wait('Price chart / ^GSPC')
+  await wait('^GSPC')
   await cmd('AAPL US Equity GP')
   await wait('Apple Inc.')
   await page.getByPlaceholder('+ Compare').fill('SPY')
@@ -75,6 +79,8 @@ try {
   await wait('Net utility')
   await snap('portfolio')
   await click('Execution')
+  await wait('read-only holdings')
+  await page.getByLabel('Portfolio', { exact: true }).selectOption({ index: 0 })
   await page.getByLabel('Shares', { exact: true }).fill('2')
   await page.getByLabel('Limit USD', { exact: true }).fill('1')
   await click('Submit paper')
@@ -119,6 +125,12 @@ try {
   await wait('FCF yield')
   await cmd('CORR')
   await wait('Pearson correlations')
+  await cmd('NVDA GP')
+  await page.getByRole('button', { name: 'Intraday', exact: true }).first().click()
+  await page.getByLabel('Intraday source').selectOption('massive')
+  await wait('Set a session key')
+  await page.getByLabel('Intraday source').selectOption('intra')
+  await wait('15 MIN')
   await cmd('NVDA GP')
   for (const width of [768, 375]) {
     await page.setViewportSize({ width, height: 850 })

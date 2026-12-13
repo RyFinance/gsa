@@ -12,10 +12,26 @@ function Import({ close }: { close: () => void }) {
       onSubmit={async (e) => {
         e.preventDefault()
         const f = new FormData(e.currentTarget)
-        if (await act({ kind: 'import', name: f.get('name'), cash: Number(f.get('cash')), csv })) close()
+        if (
+          await act({
+            kind: 'import',
+            mode: f.get('mode'),
+            name: f.get('name'),
+            cash: Number(f.get('cash')),
+            csv,
+          })
+        )
+          close()
       }}
     >
-      <div className="strip">New simulated account · existing accounts preserved</div>
+      <div className="strip">New portfolio</div>
+      <label>
+        Use for
+        <select name="mode" defaultValue="snapshot">
+          <option value="snapshot">Track holdings · read only</option>
+          <option value="simulation">Order simulation</option>
+        </select>
+      </label>
       <label>
         Account name
         <input name="name" maxLength={40} required defaultValue="My portfolio" />
@@ -56,6 +72,28 @@ function Holdings() {
   const { b, feed, pick, run, state, selectBook } = useDesk()
   const [show, toggle] = useState(false)
   if (show) return <Import close={() => toggle(false)} />
+
+  if (
+    !b.snapshot &&
+    !b.orders.length &&
+    !b.positions.length &&
+    b.name === 'Paper USD' &&
+    state.books.length === 1
+  )
+    return (
+      <div className="empty">
+        <button className="primary" onClick={() => toggle(true)}>
+          <Upload size={13} /> Import CSV
+        </button>
+        <div className="note">
+          Track holdings with a read-only snapshot. Include symbol, qty and cost per share. Enter available
+          cash separately.
+        </div>
+        <button className="link" onClick={() => run('MDT')}>
+          Mandate settings
+        </button>
+      </div>
+    )
   const { rows, nav } = valuation(b, feed)
   const profit = nav != null ? sum(rows.map((p) => p.pnl!)) : undefined
   return (
@@ -64,7 +102,7 @@ function Holdings() {
         <select aria-label="Portfolio" value={b.id} onChange={(e) => selectBook(e.target.value)}>
           {state.books.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.name}
+              {a.name} · {a.snapshot ? 'Holdings' : 'Simulator'}
             </option>
           ))}
         </select>
@@ -72,7 +110,7 @@ function Holdings() {
           <Upload size={13} /> Import CSV
         </button>
         <span className="spacer" />
-        <Nav items={['RISK', 'ALLOC', 'ORD']} />
+        <Nav items={b.snapshot ? ['RISK', 'ALLOC', 'MDT'] : ['RISK', 'ALLOC', 'ORD']} />
       </div>
       <div className="metrics">
         <span>
@@ -85,7 +123,15 @@ function Holdings() {
           Open P&L <b className={tone(profit)}>{signed(profit)}</b>
         </span>
         <span>
-          Realized <b className={tone(b.realized)}>{signed(b.realized)}</b>
+          {b.snapshot ? (
+            <>
+              Positions <b>{rows.length}</b>
+            </>
+          ) : (
+            <>
+              Realized <b className={tone(b.realized)}>{signed(b.realized)}</b>
+            </>
+          )}
         </span>
       </div>
       <table>
@@ -124,9 +170,11 @@ function Holdings() {
       {!rows.length ? (
         <div className="cash">
           <span>Cash only · no open positions</span>
-          <button onClick={() => run('ORD')}>
-            <Plus size={13} /> Paper order
-          </button>
+          {!b.snapshot && (
+            <button onClick={() => run('ORD')}>
+              <Plus size={13} /> Paper order
+            </button>
+          )}
           <button onClick={() => toggle(true)}>New portfolio</button>
         </div>
       ) : (
@@ -186,9 +234,9 @@ function Mandate({ b }: { b: Book }) {
         </label>
       ))}
       <div className="note">
-        Applies to this simulated account. Daily caps reset at UTC midnight. Volatility and minimum benefit
-        govern proposals. Orders have separate cash, size, turnover, eligibility, restriction and
-        concentration checks.
+        Applies to this portfolio. Daily caps reset at UTC midnight. Volatility and minimum benefit govern
+        proposals. Orders have separate cash, size, turnover, eligibility, restriction and concentration
+        checks.
       </div>
       <button className="primary">Save version {b.version + 1}</button>
     </form>
@@ -207,6 +255,12 @@ function Orders({ s }: { s: string }) {
   const est = mark
     ? mark * (1 + ((side === 'BUY' ? 1 : -1) * (r.spread / 2 + r.slippage)) / 10000)
     : undefined
+  if (b.snapshot)
+    return (
+      <Empty>
+        {b.name} · read-only holdings. Broker execution is disconnected. <Nav items={['PORT', 'ALLOC']} />
+      </Empty>
+    )
   async function submit(x: any) {
     if (busy) return
     lock(true)
@@ -323,7 +377,9 @@ function Execution() {
   const { state, act, online } = useDesk()
   return (
     <>
-      <div className="strip">Internal paper broker · {state.books.length} accounts</div>
+      <div className="strip">
+        Internal paper broker · {state.books.filter((b) => !b.snapshot).length} accounts
+      </div>
       <div className="note">
         Service {online ? 'responding' : 'unavailable'} · Last response {stamp(state.now)} UTC. Manual
         matching only. Working orders persist on restart and require another explicit match. Stop blocks all
@@ -353,14 +409,16 @@ function Execution() {
           </tr>
         </thead>
         <tbody>
-          {state.books.map((b) => (
-            <tr key={b.id}>
-              <td>{b.name}</td>
-              <td>{b.orders.filter(openOrder).length}</td>
-              <td>{num(b.cash)}</td>
-              <td>v{b.version}</td>
-            </tr>
-          ))}
+          {state.books
+            .filter((b) => !b.snapshot)
+            .map((b) => (
+              <tr key={b.id}>
+                <td>{b.name}</td>
+                <td>{b.orders.filter(openOrder).length}</td>
+                <td>{num(b.cash)}</td>
+                <td>v{b.version}</td>
+              </tr>
+            ))}
         </tbody>
       </table>
     </>
@@ -485,7 +543,7 @@ function Allocator({ r }: { r: Risk }) {
             <th>Current</th>
             <th>Proposed</th>
             <th>Shares Δ</th>
-            <th>Ticket</th>
+            <th>{b.snapshot ? 'Proposed USD' : 'Ticket'}</th>
           </tr>
         </thead>
         <tbody>
@@ -496,24 +554,27 @@ function Allocator({ r }: { r: Risk }) {
               <td>{pc(a.actual[i])}</td>
               <td className={tone(a.trades[i])}>{signed(a.trades[i], 0)}</td>
               <td>
-                {!!a.trades[i] && !a.reasons.length && (
-                  <button
-                    className="link"
-                    disabled={state.halt}
-                    onClick={() =>
-                      act({
-                        kind: 'order',
-                        symbol: p.symbol,
-                        qty: Math.abs(a!.trades[i]),
-                        side: a!.trades[i] > 0 ? 'BUY' : 'SELL',
-                        limit: null,
-                        proposal: { method, version: b.version, net: a!.net },
-                      })
-                    }
-                  >
-                    Paper {a.trades[i] > 0 ? 'buy' : 'sell'} {Math.abs(a.trades[i])}
-                  </button>
-                )}
+                {b.snapshot
+                  ? signed(a.trades[i] * p.px!)
+                  : !!a.trades[i] &&
+                    !a.reasons.length && (
+                      <button
+                        className="link"
+                        disabled={state.halt}
+                        onClick={() =>
+                          act({
+                            kind: 'order',
+                            symbol: p.symbol,
+                            qty: Math.abs(a!.trades[i]),
+                            side: a!.trades[i] > 0 ? 'BUY' : 'SELL',
+                            limit: null,
+                            proposal: { method, version: b.version, net: a!.net },
+                          })
+                        }
+                      >
+                        Paper {a.trades[i] > 0 ? 'buy' : 'sell'} {Math.abs(a.trades[i])}
+                      </button>
+                    )}
               </td>
             </tr>
           ))}
@@ -538,8 +599,10 @@ function Allocator({ r }: { r: Risk }) {
       </div>
       <div className="note">
         USD utility proxy · 1.5 × annual variance reduction × NAV, less spread, fees, slippage and 10 bp
-        uncertainty on turnover. No-trade Δ = 0. Existing names only. Tests 1% steps toward target. Each Paper
-        button submits one simulated market order and recalculates. Check ORD for partial fills.
+        uncertainty on turnover. No-trade Δ = 0. Existing names only. Tests 1% steps toward target.{' '}
+        {b.snapshot
+          ? 'Read-only proposal. No order routing.'
+          : 'Each Paper button submits one simulated market order and recalculates. Check ORD for partial fills.'}
       </div>
       <button
         className="link"
@@ -689,8 +752,10 @@ export function Portfolio({ fn, s }: { fn: Fn; s: string }) {
   if (!r)
     return (
       <Empty>
-        {b.name} needs USD equity or ETF positions and 60 matching adjusted returns.{' '}
-        <Nav items={['PORT', 'ORD', 'DATA']} />
+        {b.positions.length
+          ? b.name + ' needs USD equity or ETF positions and 60 matching adjusted returns.'
+          : 'Import holdings to calculate this view.'}{' '}
+        <Nav items={['PORT', 'DATA']} />
       </Empty>
     )
   return (

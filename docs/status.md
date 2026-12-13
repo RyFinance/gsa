@@ -1,6 +1,8 @@
-# Implementation status · v0.1
+# Implementation status · v0.2
 
 ## Operational in this build
+
+New imports default to read-only portfolio snapshots. The order service rejects order creation and matching for them. Pre-existing simulated books are unchanged. The optional Massive US stock intraday adapter is session-only. Authentication and response handling were tested with isolated fixtures. No paid entitlement was used.
 
 The local terminal, typed commands, native windows, docked panes, persistent layout trees, financial monitor, linked company research, calendars, CSV account creation, USD valuation, limit checks, paper orders and event storage work independently. The desktop uses AppKit, WKWebView, React and TypeScript. Node runs the SQLite writer and data providers. SQLite transactions atomically record portfolio revisions and events. A unique request ID prevents replay. A stale revision, invalid payload or failed transaction cannot commit a second fill.
 

@@ -256,3 +256,48 @@ test('forecast is verified before display and first score survives a data revisi
     db.db.close()
   }
 })
+
+import { Massive, stockBars } from '../src/massive.ts'
+test('imported holdings default to read-only, including service calls', () => {
+  const db = new Store(':memory:')
+  try {
+    const book = db.state().books[0].id
+    const state = db.act({
+      book,
+      id: 'snapshot-1',
+      kind: 'import',
+      csv: 'symbol,qty,cost\nAAA,10,100',
+      name: 'My holdings',
+      cash: 1000,
+    })
+    const current = state.books.find((b) => b.snapshot)
+    assert.ok(current)
+    assert.throws(
+      () => db.act({ ...buy, book: current.id, id: 'order-02', kind: 'order', rev: current.rev }),
+      /read-only/,
+    )
+    assert.equal(db.state().events.length, 1)
+  } finally {
+    db.db.close()
+  }
+})
+test('Massive authenticates in the header, validates responses, and forgets the session', async () => {
+  const source = new Massive()
+  await assert.rejects(source.get('AAA'), /session key/)
+  const bar = { o: 100, h: 105, l: 98, c: 102, t: now - 900000, v: 45 }
+  const raw = { ticker: 'AAA', results: [bar, { ...bar, t: now - 1, c: 300 }] }
+  assert.throws(() => stockBars(raw, 'BBB'))
+  source.configure('test-value')
+  const q = await source.get('AAA', async (url, opts) => {
+    assert.ok(String(url).startsWith('https://api.massive.com/v2/aggs/ticker/AAA/range/15/minute/'))
+    assert.ok(!String(url).includes('test-value'))
+    assert.equal(new Headers(opts?.headers).get('Authorization'), 'Bearer test-value')
+    return Response.json(raw)
+  })
+  assert.equal(q.bars.length, 1)
+  assert.equal(q.bars[0].a, null)
+  assert.equal(q.bars[0].c, 102)
+  assert.ok(!JSON.stringify(q).includes('test-value'))
+  source.configure('')
+  await assert.rejects(source.get('AAA'), /session key/)
+})
