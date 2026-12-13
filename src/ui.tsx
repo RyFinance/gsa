@@ -44,6 +44,7 @@ export const tone = (v?: number) => (v && v > 0 ? 'up' : v && v < 0 ? 'dn' : '')
 export const stamp = (t: number) => new Date(t).toISOString().replace('T', ' ').slice(0, 16)
 export const flags = (f: Fn) =>
   [
+    'TRADE',
     'RV',
     'CORR',
     'GP',

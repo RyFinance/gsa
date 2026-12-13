@@ -40,6 +40,7 @@ import { Discovery } from './discovery.tsx'
 import { Chart } from './chart.tsx'
 import { Monitor, Sectors, Alerts, Intelligence } from './market.tsx'
 import { Portfolio } from './portfolio.tsx'
+import { Trading, BrokerStatus } from './trading/Trading.tsx'
 import { Research } from './research.tsx'
 type Leaf = { id: string; fn: Fn; locked?: string }
 type Tree = Leaf | { id: string; dir: 'x' | 'y'; ratio: number; a: Tree; b: Tree }
@@ -68,7 +69,7 @@ const initial = (): Workspace[] => [
   {
     name: 'Execution',
     symbol: 'NVDA',
-    tree: x(62, y(43, pane('PORT'), pane('ORD')), y(59, pane('MDT'), pane('EXEC'))),
+    tree: x(56, pane('TRADE'), y(63, pane('GP'), pane('NEWS'))),
   },
 ]
 function leaves(t: Tree): Leaf[] {
@@ -92,6 +93,7 @@ function Content({ fn, s }: { fn: Fn; s: string }) {
   const { feed, errors, run, need, state } = useDesk()
   if (['WORLD', 'MON', 'WEI', 'FX', 'EQS'].includes(fn)) return <Monitor fn={fn} s={s} />
   if (['ECO', 'ERN', 'RV', 'CORR'].includes(fn)) return <Discovery fn={fn} s={s} />
+  if (fn === 'TRADE') return <Trading s={s} />
   if (fn === 'SECT') return <Sectors />
   if (fn === 'GP' || fn === 'GIP') return <Chart s={s} intra={fn === 'GIP'} />
   if (fn === 'ALRT') return <Alerts />
@@ -156,8 +158,8 @@ function Content({ fn, s }: { fn: Fn; s: string }) {
           ))}
         </div>
         <div className="note">
-          Aliases CN → NEWS · G → GP · TRADE → ORD · YCRV → YC. Data may be delayed or incomplete. No
-          brokerage connectivity. TradingView Lightweight Charts™ v5.4.0 Copyright © 2026 TradingView, Inc.{' '}
+          Aliases CN → NEWS · G → GP · YCRV → YC. Data may be delayed or incomplete. TRADE opens the desktop
+          broker ticket. TradingView Lightweight Charts™ v5.4.0 Copyright © 2026 TradingView, Inc.{' '}
           <a target="_blank" rel="noreferrer" href="https://www.tradingview.com/">
             TradingView ↗
           </a>
@@ -325,6 +327,28 @@ function App() {
     [idx, goTo] = useSaved(key + '.tab', 0)
   // Update only the old, unmodified default split. Custom desks stay intact.
   useEffect(() => {
+    if (!isolated && !localStorage.getItem('gsa.layout.v3')) {
+      save((prev) =>
+        prev.map((w) => {
+          const t = w.tree
+          return w.name === 'Execution' &&
+            'dir' in t &&
+            t.dir === 'x' &&
+            t.ratio === 62 &&
+            'dir' in t.a &&
+            'dir' in t.b &&
+            t.a.ratio === 43 &&
+            t.b.ratio === 59 &&
+            leaves(t).every((n) => !n.locked) &&
+            leaves(t)
+              .map((n) => n.fn)
+              .join() === 'PORT,ORD,MDT,EXEC'
+            ? { ...w, tree: initial()[3].tree }
+            : w
+        }),
+      )
+      localStorage.setItem('gsa.layout.v3', '1')
+    }
     const t = workspaces[0]?.tree
     if (
       !isolated &&
@@ -827,6 +851,7 @@ function App() {
         )}
         <div className="workspace">{tree(nodes.find((n) => n.id === zoom) ?? desk.tree)}</div>
         <footer>
+          <BrokerStatus />
           <button onClick={() => run('DATA')}>
             <span className={online ? 'up' : 'dn'}>●</span>
             {online ? 'Data' : 'Offline'} · {Object.keys(feed).length} symbols{' '}

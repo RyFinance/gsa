@@ -258,7 +258,8 @@ function Orders({ s }: { s: string }) {
   if (b.snapshot)
     return (
       <Empty>
-        {b.name} · read-only holdings. Broker execution is disconnected. <Nav items={['PORT', 'ALLOC']} />
+        {b.name} · read-only holdings. Choose a simulator portfolio for local orders.{' '}
+        <Nav items={['PORT', 'ALLOC']} />
       </Empty>
     )
   async function submit(x: any) {
@@ -383,7 +384,7 @@ function Execution() {
       <div className="note">
         Service {online ? 'responding' : 'unavailable'} · Last response {stamp(state.now)} UTC. Manual
         matching only. Working orders persist on restart and require another explicit match. Stop blocks all
-        fills across accounts. Holdings remain intact. No live or broker routes are installed.
+        fills across accounts. Holdings remain intact. Use TRADE to manage external orders.
       </div>
       <div className="tools">
         {state.halt ? (
@@ -392,7 +393,7 @@ function Execution() {
           </button>
         ) : (
           <button className="danger" onClick={() => act({ kind: 'stop' })}>
-            Halt all
+            Halt simulator
           </button>
         )}
         <button className="danger" onClick={() => act({ kind: 'stop', cancel: true })}>

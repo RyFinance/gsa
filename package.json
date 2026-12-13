@@ -1,6 +1,6 @@
 {
   "name": "gsa",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -13,9 +13,11 @@
     "test": "node --test tests/*.test.ts",
     "check": "tsc --noEmit",
     "desktop": "npm run build && bash desktop/build.sh",
-    "qa": "node tests/qa.mjs"
+    "qa": "node tests/qa.mjs",
+    "qa:native": "node tests/native.mjs"
   },
   "dependencies": {
+    "@stoqey/ib": "^1.6.15",
     "csv-parse": "^7.0.3",
     "fast-xml-parser": "^5.12.1",
     "lightweight-charts": "^5.4.0",

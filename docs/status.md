@@ -1,4 +1,4 @@
-# Implementation status · v0.2
+# Implementation status · v0.3
 
 ## Operational in this build
 
@@ -20,6 +20,6 @@ The simulator buys and sells whole shares, allows imported fractional holdings a
 ## Unsupported or unverified
 
 * No Bloomberg, LSEG or broker data entitlement. No streaming quotes, full global security master, comprehensive calendar, bond analytics, executable option chains, systematic delisting treatment, order books, full-text licensed news or ownership database. FIL needs a declared SEC contact and can be rate limited. Numerical data can be missing, delayed, revised or split-adjusted by providers.
-* No brokerage connection, external paper routing, live orders, autonomous trading, independent supervised matching daemon, background notifications, live-session eligibility checks or keychain credentials. The app never requests broker logins. The external broker restrictions reviewed in the [design](design.md) are planning notes only.
+* The [desktop broker ticket](trading.md) supports manual IBKR and Alpaca order submission and read-only Questrade data. No external broker verification, independent supervised execution daemon, unattended trading, background notifications or stored broker credentials.
 * No broad mandate language, sector or country enforcement, leverage, shorting, Black–Litterman, HRP, factor optimizer, expected shortfall optimizer, taxes, FX translation, supply-chain graph, verified contagion engine, intraday forecasts, local AI or institutional model governance. No production security review or broker failure test was performed.
 * Tests cover the local surface and simulator. The app is locally signed for this Mac and depends on the installed Node executable. It does not bundle a portable Node runtime, auto-update, encrypt records or provide a tamper-proof audit log. Use the system for research and simulation only.

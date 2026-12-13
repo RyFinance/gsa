@@ -1042,3 +1042,38 @@ header .panel-tools {
     display: none;
   }
 }
+.routing .selected {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.routing .tools {
+  flex-wrap: wrap;
+}
+.routing .note {
+  overflow-wrap: anywhere;
+}
+.routeGrid,
+.brokerStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9em, 100%), 1fr));
+  gap: 0.7em;
+  padding: 0.85em 0.7em;
+  color: var(--dim);
+}
+.routeGrid label,
+.brokerStats span {
+  display: grid;
+  gap: 0.5em;
+  min-width: 0;
+}
+.routeGrid input,
+.routeGrid select,
+.brokerStats b {
+  width: 100%;
+  color: var(--fg);
+  font-family: var(--mono);
+}
+.brokerStats b {
+  font-size: 1.2em;
+  font-weight: 500;
+}

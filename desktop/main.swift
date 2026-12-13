@@ -9,6 +9,10 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
     var windows = [NSWindow]()
     var service: Process?
     let credentials = Pipe()
+    let responses = Pipe()
+    var buffer = Data()
+    var callbacks = [String:([String:Any])->Void]()
+    var connected = false
     var ready = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -55,7 +59,7 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
         if choice == .alertSecondButtonReturn {return}
         let key=choice == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in:.whitespacesAndNewlines) : ""
         if (choice == .alertFirstButtonReturn && key.isEmpty) || key.contains(where:{$0.isWhitespace}) {NSSound.beep();return}
-        do { try credentials.fileHandleForWriting.write(contentsOf:Data((key+"\n").utf8)) }
+        do { try send(["kind":"massive","key":key]) }
         catch { NSSound.beep() }
     }
     func startService(){
@@ -65,6 +69,20 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
             p.executableURL = URL(fileURLWithPath:path)
             p.arguments = [resources.appendingPathComponent("server.mjs").path]
             p.standardInput=credentials
+            p.standardOutput=responses
+            responses.fileHandleForReading.readabilityHandler = { [weak self] h in
+                let data=h.availableData
+                if data.isEmpty { h.readabilityHandler=nil; return }
+                DispatchQueue.main.async { self?.receive(data) }
+            }
+            p.terminationHandler = { _ in
+                DispatchQueue.main.async {
+                    if self.ready {
+                        self.ready=false
+                        self.fail("Service stopped. Check any open orders directly with your broker.")
+                    }
+                }
+            }
             p.environment = ProcessInfo.processInfo.environment.merging(["GSA_PORT":"8876","GSA_NATIVE":"1"]){_,fixed in fixed}
             try p.run()
             service=p
@@ -87,7 +105,9 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
         }.resume()
     }
     @objc func newWindow() {
-        let view=makeWindow(WKWebViewConfiguration())
+        let config=WKWebViewConfiguration()
+        config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"trading")
+        let view=makeWindow(config)
         view.load(URLRequest(url:root))
     }
     func makeWindow(_ config:WKWebViewConfiguration)->WKWebView {
@@ -133,7 +153,93 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
     }
     func windowWillClose(_ notification:Notification){windows.removeAll{$0 === notification.object as? NSWindow}}
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
-    func applicationWillTerminate(_ notification:Notification){if let p=service,p.isRunning{p.terminate()}}
+    func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
+        guard ready && connected else{return .terminateNow}
+        let alert=NSAlert()
+        alert.messageText="End broker monitoring?"
+        alert.informativeText="Open orders may still fill at the broker. Quitting disarms this session and stops updates."
+        alert.addButton(withTitle:"Stay connected")
+        alert.addButton(withTitle:"Quit")
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+    func applicationWillTerminate(_ notification:Notification){ready=false;if let p=service,p.isRunning{p.terminate()}}
+}
+extension Desktop: WKScriptMessageHandlerWithReply {
+    func send(_ body:[String:Any]) throws {
+        var data=try JSONSerialization.data(withJSONObject:body)
+        data.append(10)
+        try credentials.fileHandleForWriting.write(contentsOf:data)
+    }
+    func receive(_ data:Data){
+        buffer.append(data)
+        while let end=buffer.firstIndex(of:10) {
+            let line=buffer.prefix(upTo:end)
+            buffer.removeSubrange(...end)
+            guard let json=try? JSONSerialization.jsonObject(with:line) as? [String:Any],
+                  let id=json["id"] as? String, let callback=callbacks.removeValue(forKey:id) else {continue}
+            if let view=json["view"] as? [String:Any]{connected=view["route"] != nil}
+            callback(json)
+        }
+    }
+    func brokerCall(_ body:[String:Any],_ reply:@escaping(Any?,String?)->Void) {
+        var request=body
+        let id=UUID().uuidString
+        request["id"]=id
+        callbacks[id]={ json in
+            if let confirmation=json["confirmation"] as? String,let nonce=json["nonce"] as? String {
+                let alert=NSAlert()
+                alert.alertStyle = .warning
+                let kind=body["kind"] as? String ?? ""
+                let button=["arm":"Arm account","preview":"Submit order","cancel":"Request cancellation","resume":"Release stop"][kind] ?? "Confirm"
+                alert.messageText=button+"?"
+                alert.informativeText=confirmation
+                alert.addButton(withTitle:"Go back")
+                alert.addButton(withTitle:button)
+                if alert.runModal() == .alertSecondButtonReturn {
+                    self.brokerCall(["kind":"commit","nonce":nonce],reply)
+                }else{reply(nil,"Review dismissed.")}
+            }else{reply(json,nil)}
+        }
+        do {try send(request)}
+        catch {callbacks.removeValue(forKey:id);reply(nil,"Service unavailable. Check the broker directly.")}
+    }
+    func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping(Any?,String?)->Void){
+        guard ready,service?.isRunning==true,message.frameInfo.isMainFrame,
+              message.frameInfo.request.url?.absoluteString.hasPrefix(root.absoluteString)==true,
+              var body=message.body as? [String:Any],let kind=body["kind"] as? String,
+              ["connect","state","sync","arm","disarm","preview","cancel","stop","resume","disconnect"].contains(kind)
+        else {replyHandler(nil,"Unavailable");return}
+        if kind=="connect" {
+            guard let route=body["route"] as? String else{replyHandler(nil,"Select a broker.");return}
+            let names:[String]
+            switch route {
+            case "Alpaca Paper","Alpaca Live":names=["API key ID","Secret key"]
+            case "IBKR":names=["Account number (U or DU)","Local TWS or Gateway port"]
+            case "Questrade":names=["Account number","Access token","API server URL"]
+            default:replyHandler(nil,"Unknown route.");return
+            }
+            let alert=NSAlert()
+            alert.messageText=route+" · Connect read-only"
+            alert.informativeText="Session only. Credentials are cleared on disconnect. Verify the account and endpoint before continuing."
+            let box=NSView(frame:NSRect(x:0,y:0,width:345,height:36*names.count))
+            var fields=[NSTextField]()
+            for (i,name) in names.enumerated(){
+                let frame=NSRect(x:0,y:(names.count-i-1)*36,width:345,height:28)
+                let field:NSTextField = (route.hasPrefix("Alpaca") || name=="Access token") ? NSSecureTextField(frame:frame) : NSTextField(frame:frame)
+                field.placeholderString=name
+                fields.append(field)
+                box.addSubview(field)
+            }
+            alert.accessoryView=box
+            alert.window.initialFirstResponder=fields.first
+            alert.addButton(withTitle:"Connect")
+            alert.addButton(withTitle:"Cancel")
+            defer {fields.forEach{$0.stringValue=""}}
+            guard alert.runModal() == .alertFirstButtonReturn else{replyHandler(nil,"Connection canceled.");return}
+            body=["kind":kind,"route":route,"fields":fields.map{$0.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)}]
+        }
+        brokerCall(body,replyHandler)
+    }
 }
 let desktop=Desktop()
 app.delegate=desktop

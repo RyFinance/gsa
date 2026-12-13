@@ -70,7 +70,8 @@ export const functions = {
   ALLOC: 'Allocation optimizer',
   SCEN: 'Stress testing',
   MDT: 'Investment mandate',
-  ORD: 'Order blotter',
+  TRADE: 'Broker execution',
+  ORD: 'Simulator orders',
   EXEC: 'Paper execution',
   AUD: 'Audit trail',
   RLY: 'Relay · lead / lag',
@@ -91,11 +92,10 @@ const aliases: Record<string, Fn> = {
   W: 'WORLD',
   CHART: 'GP',
   PORTFOLIO: 'PORT',
-  TRADE: 'ORD',
   YCRV: 'YC',
   TOP: 'NEWS',
   RELAY: 'RLY',
-  OMS: 'ORD',
+  OMS: 'TRADE',
   CONTAGION: 'DNA',
 }
 export const valid = (s: string) => typeof s === 'string' && /^[A-Z0-9^][A-Z0-9.=-]{0,20}$/.test(s)

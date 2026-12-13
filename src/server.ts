@@ -3,6 +3,10 @@ import { readFileSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { TradingDesk } from './trading/desk.ts'
+import { ibkr } from './trading/ib.ts'
+import { alpaca, questrade } from './trading/rest.ts'
+import { check, message } from './trading/types.ts'
 import { Massive } from './massive.ts'
 import { Store } from './store.ts'
 process.umask(0o077)
@@ -12,8 +16,36 @@ const store = new Store(join(root, 'ledger.sqlite'))
 const massive = new Massive()
 if (process.env.GSA_NATIVE === '1') {
   const input = createInterface({ input: process.stdin, terminal: false })
-  input.on('line', (line) => massive.configure(line))
+  const desk = new TradingDesk(store.db, async (route, [a, b, c]) => {
+    if (route === 'IBKR') return ibkr(a, Number(b))
+    if (route === 'Questrade') return questrade(a, b, c)
+    check(route === 'Alpaca Live' || route === 'Alpaca Paper', 'Unknown broker.')
+    return alpaca(route === 'Alpaca Paper', a, b)
+  })
+  const heartbeat = setInterval(() => {
+    if (desk.venue && !desk.busy && Date.now() - desk.at >= 14000)
+      void desk.run({ kind: 'sync' }).catch(() => {})
+  }, 5000)
+  input.on('line', async (line) => {
+    let id = ''
+    try {
+      const x = JSON.parse(line)
+      if (x.kind === 'massive') {
+        massive.configure(x.key)
+        return
+      }
+      id = x.id
+      const result = await desk.run(x)
+      process.stdout.write(
+        JSON.stringify({ id, ...(result && 'nonce' in result ? result : {}), view: desk.view() }) + '\n',
+      )
+    } catch (e) {
+      process.stdout.write(JSON.stringify({ id, error: message(e), view: desk.view() }) + '\n')
+    }
+  })
   input.on('close', () => {
+    clearInterval(heartbeat)
+    desk.close()
     massive.configure('')
     process.exit(0)
   })
@@ -52,7 +84,7 @@ const server = createServer(async (req, res) => {
       return
     }
     if (p === '/health') {
-      res.end(JSON.stringify({ app: 'GSA', mode: 'simulation', pid: process.pid }))
+      res.end(JSON.stringify({ app: 'GSA', mode: 'local', pid: process.pid }))
       return
     }
     if (req.headers['x-gsa'] !== 'terminal') {
@@ -93,4 +125,4 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ failure: e.message }))
   }
 })
-server.listen(port, '127.0.0.1', () => console.log('GSA • simulation only • ' + origin))
+server.listen(port, '127.0.0.1', () => console.log('GSA • local research • ' + origin))
