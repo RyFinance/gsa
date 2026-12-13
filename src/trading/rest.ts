@@ -86,6 +86,8 @@ export function alpaca(paper: boolean, key: string, secret: string): Venue {
       return {
         account: a.id,
         equity: +a.equity,
+        cash: a.cash == null ? undefined : Number(a.cash),
+        usdStocks: p.every((v: any) => v.asset_class === 'us_equity' && Number(v.qty) > 0),
         available: Math.min(
           +a.cash - sales,
           +a.buying_power,
@@ -93,7 +95,14 @@ export function alpaca(paper: boolean, key: string, secret: string): Venue {
         ),
         turnover,
         orders,
-        positions: p.map((v: any) => ({ symbol: v.symbol, qty: +v.qty, cost: +v.avg_entry_price })),
+        positions: p.map((v: any) => ({
+          symbol: v.symbol,
+          qty: +v.qty,
+          cost: +v.avg_entry_price,
+          mark: v.current_price == null ? undefined : +v.current_price,
+          value: v.market_value == null ? undefined : +v.market_value,
+          pnl: v.unrealized_pl == null ? undefined : +v.unrealized_pl,
+        })),
         block,
       }
     },
@@ -177,7 +186,7 @@ export function questrade(account: string, token: string, server: string): Venue
         turnover: NaN,
         equity: Number(usd?.totalEquity),
         available: Number(usd?.cash),
-        block: 'Read-only · USD balances only. Position costs in listing currency.',
+        block: 'Account data only · USD balances. Position costs in listing currency.',
       }
     },
     quote: blocked,

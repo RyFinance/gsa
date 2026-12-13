@@ -1,19 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react'
-import {
-  createChart,
-  LineSeries,
-  CandlestickSeries,
-  HistogramSeries,
-  createSeriesMarkers,
-  ColorType,
-  type Time,
-} from 'lightweight-charts'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPlot } from './plot.ts'
+import { extendQuote } from './viewport.ts'
 import { Star, CandlestickChart, ChartLine } from 'lucide-react'
 import { type Quote, change, last, stale, valid } from './model.ts'
 import { useData, useDesk, Empty, num, pct, signed, tone, compact, stamp, Tabs } from './ui.tsx'
 export function Chart({ s, intra }: { s: string; intra: boolean }) {
-  const { feed, need, errors, watch, star, state, b } = useDesk()
-  const [provider, choose] = useState(state.massive?.configured ? 'massive' : 'intra')
+  const { feed, need, errors, watch, star, state } = useDesk()
+  const [provider, choose] = useState(
+    state.massive?.configured && /^[A-Z][A-Z0-9.]{0,14}$/.test(s) ? 'massive' : 'intra',
+  )
   const isMassive = intra && provider === 'massive'
   const { data, error } = useData(
     intra && (!isMassive || state.massive?.configured) ? provider : '',
@@ -26,128 +21,53 @@ export function Chart({ s, intra }: { s: string; intra: boolean }) {
       <option value="massive">Massive</option>
     </select>
   )
-  const q: Quote | undefined = intra ? data : feed[s]
+  const recent: Quote | undefined = intra ? data : feed[s]
   const [range, setRange] = useState(intra ? '5D' : '6M'),
     [line, setLine] = useState(!intra),
     [compare, setCompare] = useState(''),
     [text, setText] = useState(''),
     [events, setEvents] = useState(true)
   const plot = useRef<HTMLDivElement>(null),
-    legend = useRef<HTMLDivElement>(null)
-  const peer = feed[compare]
-  const fills = state.events.filter((e) => e.book === b.id && e.payload.result?.symbol === s)
-  useEffect(() => {
-    if (!plot.current || !q || !q.bars.length) return
-    const chart = createChart(plot.current, {
-      autoSize: true,
-      layout: {
-        background: { type: ColorType.Solid, color: '#171719' },
-        textColor: '#9d9da6',
-        fontFamily: 'Menlo,monospace',
-        fontSize: 11,
-        attributionLogo: false,
-      },
-      grid: { vertLines: { color: '#262629' }, horzLines: { color: '#262629' } },
-      rightPriceScale: { borderColor: '#323235', scaleMargins: { top: 0.12, bottom: 0.24 } },
-      timeScale: { timeVisible: intra, borderColor: '#323235', rightOffset: 3 },
-      crosshair: { mode: 0 },
-    })
-    const n: Record<string, number> = {
-      '1D': 64,
-      '5D': 400,
-      '1M': 22,
-      '3M': 64,
-      '6M': 126,
-      '1Y': 252,
-      '2Y': 506,
+    legend = useRef<HTMLDivElement>(null),
+    windowLabel = useRef<HTMLSpanElement>(null)
+  const api = useRef<ReturnType<typeof createPlot> | null>(null)
+  const [extended, extend] = useState(false)
+  const [problem, report] = useState('')
+  const history = useData(extended && !intra ? 'history' : '', s)
+  const other = useData(extended && compare ? 'history' : '', compare)
+  const q = useMemo(() => recent && extendQuote(recent, history.data), [recent, history.data])
+  const peer = useMemo(
+    () => feed[compare] && extendQuote(feed[compare]!, other.data),
+    [feed[compare], other.data],
+  )
+  const reset = useRef(true),
+    waiting = useRef(false)
+  function preset(value: string) {
+    setRange(value)
+    waiting.current = !intra && ['5Y', '10Y'].includes(value) && !history.data
+    if (waiting.current) extend(true)
+    api.current?.fit(value)
+  }
+  useLayoutEffect(() => {
+    if (!plot.current || !legend.current || !windowLabel.current || !q) return
+    const instance = createPlot(plot.current, legend.current, windowLabel.current, intra, () => extend(true))
+    api.current = instance
+    reset.current = true
+    return () => {
+      instance.dispose()
+      api.current = null
     }
-    const bars =
-      intra && range === '1D' ? q.bars.filter((x) => x.date === q.bars.at(-1)?.date) : q.bars.slice(-n[range])
-    const time = (x: (typeof bars)[number]) => (intra ? Math.floor(x.t / 1000) : x.date) as Time
-    const up = '#49bd8e',
-      down = '#f3777c'
-    const candles = !line && !compare
-    const series = candles
-      ? chart.addSeries(CandlestickSeries, {
-          upColor: up,
-          downColor: down,
-          wickUpColor: up,
-          wickDownColor: down,
-          borderVisible: false,
-        })
-      : chart.addSeries(LineSeries, { color: '#87aafa', lineWidth: 2, priceLineColor: '#697d9c' })
-    const precision = q.currency === 'USD' && bars[0].c > 1 ? 2 : 4
-    series.applyOptions({ priceFormat: { type: 'price', precision, minMove: 10 ** -precision } })
-    const source = new Map(bars.map((x) => [time(x), x]))
-    const vol = chart.addSeries(HistogramSeries, {
-      priceScaleId: 'vol',
-      priceFormat: { type: 'volume' },
-      lastValueVisible: false,
-      priceLineVisible: false,
-    })
-    vol.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
-    vol.setData(
-      bars
-        .filter((x) => x.v != null)
-        .map((x) => ({ time: time(x), value: x.v!, color: x.c >= x.o ? '#344c51' : '#523942' })),
-    )
-    if (compare && peer) {
-      const map = new Map(peer.bars.map((x) => [x.date, x]))
-      const common = bars.filter((x) => map.has(x.date))
-      if (common.length) {
-        const other = chart.addSeries(LineSeries, { color: '#e2bf82', lineWidth: 2 })
-        series.setData(common.map((x) => ({ time: time(x), value: (x.c / common[0].c - 1) * 100 })))
-        other.setData(
-          common.map((x) => ({
-            time: time(x),
-            value: (map.get(x.date)!.c / map.get(common[0].date)!.c - 1) * 100,
-          })),
-        )
-      }
-    } else if (!compare) {
-      series.setData(
-        bars.map((x) => ({ time: time(x), open: x.o, high: x.h, low: x.l, close: x.c, value: x.c })),
-      )
-      if (events && !intra) {
-        const markers = bars.flatMap((x) => {
-          const action = q.actions.find((a) => a.date === x.date)
-          const fill = fills.find((f) => f.payload.result.day === x.date)
-          return action || fill
-            ? [
-                {
-                  time: time(x),
-                  position: 'aboveBar' as const,
-                  shape: 'circle' as const,
-                  color: '#c7b5ec',
-                  size: 0.6,
-                  text: fill?.payload.result.side || action?.type[0],
-                },
-              ]
-            : []
-        })
-        createSeriesMarkers(series, markers)
-      }
-    }
-    function show(x: (typeof bars)[number]) {
-      if (x && legend.current)
-        legend.current.textContent =
-          (intra ? stamp(x.t) + ' UTC' : x.date) +
-          '   O ' +
-          num(x.o, precision) +
-          '   H ' +
-          num(x.h, precision) +
-          '   L ' +
-          num(x.l, precision) +
-          '   C ' +
-          num(x.c, precision) +
-          '   Vol ' +
-          compact(x.v)
-    }
-    show(bars.at(-1)!)
-    chart.subscribeCrosshairMove((p) => show(source.get(p.time!) ?? bars.at(-1)!))
-    chart.timeScale().fitContent()
-    return () => chart.remove()
-  }, [q, range, peer, compare, line, events, fills.length])
+  }, [!!q, s, provider, intra])
+  useLayoutEffect(() => {
+    if (!q || !api.current) return
+    const fit = reset.current || (waiting.current && !!history.data)
+    const comparing = api.current.draw(q, peer, line, events, range, fit)
+    reset.current = false
+    if (history.data) waiting.current = false
+    report(peer && !comparing ? 'No shared sessions' : '')
+  }, [q, peer, line, events])
+  const comparisonStatus =
+    compare && (errors[compare] || problem || other.error || (!peer ? 'Loading…' : 'price Δ %'))
   if (!q)
     return (
       <>
@@ -208,9 +128,9 @@ export function Chart({ s, intra }: { s: string; intra: boolean }) {
           <div className="tools">
             {selector}
             <Tabs
-              items={intra ? ['1D', '5D'] : ['1M', '3M', '6M', '1Y', '2Y']}
+              items={intra ? ['1D', '5D', 'All'] : ['1M', '3M', '6M', 'YTD', '1Y', '2Y', '5Y', '10Y']}
               value={range}
-              set={setRange}
+              set={preset}
             />
             <i />
             <button
@@ -228,21 +148,25 @@ export function Chart({ s, intra }: { s: string; intra: boolean }) {
             </button>
             {!intra && (
               <>
-                <button className={events ? 'chosen' : ''} onClick={() => setEvents(!events)}>
+                <button
+                  disabled={!!compare}
+                  className={events && !compare ? 'chosen' : ''}
+                  onClick={() => setEvents(!events)}
+                >
                   Events
                 </button>
                 <i />
                 {compare ? (
                   <button className="blue" onClick={() => setCompare('')}>
-                    {compare} · {errors[compare] || 'price Δ %'} ×
+                    {compare} · {comparisonStatus} ×
                   </button>
                 ) : (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault()
-                      if (valid(text)) {
-                        need(text)
-                        setCompare(text)
+                      if (valid(text.trim()) && text.trim() !== s) {
+                        need(text.trim())
+                        setCompare(text.trim())
                         setText('')
                       }
                     }}
@@ -260,12 +184,29 @@ export function Chart({ s, intra }: { s: string; intra: boolean }) {
             <span className="spacer" />
             <small>{intra ? '15 MIN · EXT' : '1 DAY'}</small>
           </div>
-          <div className="canvas">
+          <div className="canvas" onDoubleClick={() => preset(range)}>
+            <div className="plot-nav" onDoubleClick={(e) => e.stopPropagation()}>
+              <button title="Zoom out" onClick={() => api.current?.zoom(1.5)}>
+                −
+              </button>
+              <button title="Reset chart view" onClick={() => preset(range)}>
+                Reset
+              </button>
+              <button title="Zoom in" onClick={() => api.current?.zoom(2 / 3)}>
+                +
+              </button>
+            </div>
             <div className="plot" ref={plot} />
             <div className="legend" ref={legend} />
           </div>
           <div className="source">
-            {q.source} ·{' '}
+            <span className="window-range" ref={windowLabel} /> · {q.source} ·{' '}
+            {extended &&
+              (!history.data && !history.error
+                ? 'Loading earlier bars…'
+                : history.error || history.data?.error
+                  ? 'Earlier history unavailable · '
+                  : null)}
             <span className={stale(q) ? 'dn' : ''}>
               {stale(q) ? 'Stale' : intra || q.partial ? 'Delay unknown' : 'Daily'}
             </span>{' '}

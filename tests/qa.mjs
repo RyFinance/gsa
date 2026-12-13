@@ -68,22 +68,12 @@ try {
   await click('Research')
   await wait('Operating Income')
   await snap('research')
-  await click('Portfolio')
-  await click('Import CSV')
-  await page.getByLabel('Available USD cash').fill('50000')
-  await page
-    .getByLabel('Holdings CSV', { exact: true })
-    .fill('symbol,qty,cost\nNVDA,100,100\nAAPL,40,140\nSPY,20,400')
-  await click('Create portfolio')
-  await wait('Annual vol')
-  await wait('Net utility')
-  await snap('portfolio')
+  assert.equal(await page.locator('nav').getByText('Portfolio', { exact: true }).count(), 0)
+  assert.equal(await page.getByText('Import CSV', { exact: true }).count(), 0)
   await click('Execution')
   await wait('Desktop app required')
   await snap('broker')
   await click('Simulator')
-  await wait('read-only holdings')
-  await page.getByLabel('Portfolio', { exact: true }).selectOption({ index: 0 })
   await page.getByLabel('Shares', { exact: true }).fill('2')
   await page.getByLabel('Limit USD', { exact: true }).fill('1')
   await click('Submit paper')
@@ -157,9 +147,58 @@ try {
     assert.ok(await page.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth))
     await snap('width' + width)
   }
+  // Isolated native-bridge stand-in. This browser cannot reach an actual broker.
+  await page.addInitScript(() => {
+    window.webkit = {
+      messageHandlers: {
+        trading: {
+          postMessage: async ({ kind }) => {
+            if (kind !== 'state') throw Error('Unexpected broker request')
+            return {
+              view: {
+                account: 'TEST',
+                mode: 'PAPER',
+                route: 'Alpaca Paper',
+                at: Date.now(),
+                snapshot: {
+                  cash: 100000,
+                  available: 100000,
+                  equity: 105000,
+                  turnover: 0,
+                  usdStocks: true,
+                  orders: [],
+                  positions: [
+                    { symbol: 'NVDA', qty: 10, cost: 80, mark: 126, value: 1260, pnl: 460 },
+                    { symbol: 'AAPL', qty: 10, cost: 100 },
+                  ],
+                },
+                log: [],
+              },
+            }
+          },
+        },
+      },
+    }
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('http://127.0.0.1:8897/?fn=PORT&s=NVDA')
+  await wait('Unrealized')
+  await wait('+460.00')
+  await click('RISK')
+  await wait('Annual vol')
+  await wait('Broker holdings')
+  await cmd('SCEN')
+  await wait('Hypothetical linear impact')
+  await cmd('ALLOC')
+  await wait('Net utility')
+  await cmd('POS')
+  await wait('Unrealized')
+  await click('Ticket')
+  await wait('Order ticket')
+  assert.equal(await page.getByLabel('Broker symbol').inputValue(), 'NVDA')
   assert.deepEqual(errors, [])
   console.log(
-    'PASS linked symbols, comparison, docking, import, risk, allocation, working limit cancellation, halt, restart, research and narrow layouts',
+    'PASS linked symbols, comparison, docking, working limit cancellation, halt, restart, research and narrow layouts',
   )
 } catch (e) {
   await snap('failed')

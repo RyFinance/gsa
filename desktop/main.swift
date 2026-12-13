@@ -312,8 +312,8 @@ extension Desktop: WKScriptMessageHandlerWithReply {
             default:replyHandler(nil,"Unknown route.");return
             }
             let alert=NSAlert()
-            alert.messageText=route+" · Connect read-only"
-            alert.informativeText="Session only. Credentials are cleared on disconnect. Verify the account and endpoint before continuing."
+            alert.messageText=route+" · Connect account"
+            alert.informativeText="Trading starts disarmed. Verify the account and endpoint before continuing."
             let box=NSView(frame:NSRect(x:0,y:0,width:345,height:36*names.count))
             var fields=[NSTextField]()
             for (i,name) in names.enumerated(){

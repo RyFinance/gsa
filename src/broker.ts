@@ -3,47 +3,17 @@ import {
   type Feed,
   type Order,
   defaults,
-  fresh,
   openOrder,
   stale,
   valid,
   valuation,
   last,
 } from './model.ts'
-import { parse } from 'csv-parse/sync'
 export function requireThat(ok: unknown, msg: string): asserts ok {
   if (!ok) throw Error(msg)
 }
 const money = (x: number) => Math.round(x * 100) / 100
 const num = (x: number, min = 0, max = 1e10) => Number.isFinite(x) && x >= min && x <= max
-export function importBook(name: string, cash: number, csv: string) {
-  requireThat(
-    typeof name === 'string' && name.trim() && name.length <= 40 && num(cash),
-    'Check account name and nonnegative cash',
-  )
-  const b = fresh(name, money(cash))
-  if (!csv.trim()) return b
-  const [header, ...rows] = parse(csv, { bom: true, trim: true, skip_empty_lines: true }) as string[][]
-  requireThat(
-    header?.join(',').toLowerCase() === 'symbol,qty,cost' && rows.length > 0 && rows.length <= 50,
-    'Expected symbol,qty,cost and 1–50 positions',
-  )
-  for (const [raw, q, c] of rows) {
-    const symbol = raw.toUpperCase(),
-      qty = Number(q),
-      cost = Number(c)
-    requireThat(
-      valid(symbol) &&
-        num(qty, 0.000001, 1e8) &&
-        c &&
-        num(cost, 0, 1e7) &&
-        !b.positions.some((p) => p.symbol === symbol),
-      'Invalid or duplicate position ' + raw,
-    )
-    b.positions.push({ symbol, qty, cost })
-  }
-  return b
-}
 export function mandate(b: Book, r: Book['rules']) {
   requireThat(!b.orders.some(openOrder), 'Cancel working orders first')
   for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {

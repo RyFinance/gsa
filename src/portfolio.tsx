@@ -1,191 +1,10 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { type Fn, type Rules, type Book, valuation, openOrder, stale, last, valid } from './model.ts'
 import { useDesk, Empty, num, pct, signed, pc, tone, stamp, Nav, download } from './ui.tsx'
 import { risk, allocate, type Risk, relay, sd, sum, align, mix, cov, stats } from './quant.ts'
-import { Upload, Plus } from 'lucide-react'
-function Import({ close }: { close: () => void }) {
-  const { act } = useDesk()
-  const [csv, set] = useState('')
-  return (
-    <form
-      className="form"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        const f = new FormData(e.currentTarget)
-        if (
-          await act({
-            kind: 'import',
-            mode: f.get('mode'),
-            name: f.get('name'),
-            cash: Number(f.get('cash')),
-            csv,
-          })
-        )
-          close()
-      }}
-    >
-      <div className="strip">New portfolio</div>
-      <label>
-        Use for
-        <select name="mode" defaultValue="snapshot">
-          <option value="snapshot">Track holdings · read only</option>
-          <option value="simulation">Order simulation</option>
-        </select>
-      </label>
-      <label>
-        Account name
-        <input name="name" maxLength={40} required defaultValue="My portfolio" />
-      </label>
-      <label>
-        Available USD cash
-        <input name="cash" type="number" step=".01" required min={0} defaultValue={0} />
-      </label>
-      <label>
-        Optional holdings CSV
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          onChange={async (e) => {
-            const f = e.target.files?.[0]
-            if (f) set(await f.text())
-          }}
-        />
-      </label>
-      <textarea
-        aria-label="Holdings CSV"
-        value={csv}
-        placeholder="symbol,qty,cost"
-        onChange={(e) => set(e.target.value)}
-      />
-      <div className="note">
-        Header symbol,qty,cost · one row per ticker. Use positive quantities and average USD cost per share.
-        Only USD equities and ETFs support risk and execution. Leave blank for cash only.
-      </div>
-      <button className="primary">Create portfolio</button>{' '}
-      <button type="button" onClick={close}>
-        Cancel
-      </button>
-    </form>
-  )
-}
-function Holdings() {
-  const { b, feed, pick, run, state, selectBook } = useDesk()
-  const [show, toggle] = useState(false)
-  if (show) return <Import close={() => toggle(false)} />
-
-  if (
-    !b.snapshot &&
-    !b.orders.length &&
-    !b.positions.length &&
-    b.name === 'Paper USD' &&
-    state.books.length === 1
-  )
-    return (
-      <div className="empty">
-        <button className="primary" onClick={() => toggle(true)}>
-          <Upload size={13} /> Import CSV
-        </button>
-        <div className="note">
-          Track holdings with a read-only snapshot. Include symbol, qty and cost per share. Enter available
-          cash separately.
-        </div>
-        <button className="link" onClick={() => run('MDT')}>
-          Mandate settings
-        </button>
-      </div>
-    )
-  const { rows, nav } = valuation(b, feed)
-  const profit = nav != null ? sum(rows.map((p) => p.pnl!)) : undefined
-  return (
-    <>
-      <div className="tools">
-        <select aria-label="Portfolio" value={b.id} onChange={(e) => selectBook(e.target.value)}>
-          {state.books.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} · {a.snapshot ? 'Holdings' : 'Simulator'}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => toggle(true)}>
-          <Upload size={13} /> Import CSV
-        </button>
-        <span className="spacer" />
-        <Nav items={b.snapshot ? ['RISK', 'ALLOC', 'MDT'] : ['RISK', 'ALLOC', 'ORD']} />
-      </div>
-      <div className="metrics">
-        <span>
-          Net value <b>${num(nav)}</b>
-        </span>
-        <span>
-          Cash <b>${num(b.cash)}</b>
-        </span>
-        <span>
-          Open P&L <b className={tone(profit)}>{signed(profit)}</b>
-        </span>
-        <span>
-          {b.snapshot ? (
-            <>
-              Positions <b>{rows.length}</b>
-            </>
-          ) : (
-            <>
-              Realized <b className={tone(b.realized)}>{signed(b.realized)}</b>
-            </>
-          )}
-        </span>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            {['Asset', 'Qty', 'Avg cost', 'Last', 'Value', 'P&L', 'Weight'].map((x) => (
-              <th key={x}>{x}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((p) => (
-            <tr key={p.symbol} onClick={() => pick(p.symbol)}>
-              <td>
-                {p.symbol} {stale(feed[p.symbol]) ? '*' : ''}
-              </td>
-              <td>{p.qty}</td>
-              <td>{num(p.cost)}</td>
-              <td>{num(p.px)}</td>
-              <td>{num(p.value)}</td>
-              <td className={tone(p.pnl)}>{signed(p.pnl)}</td>
-              <td>{pc(nav ? p.value! / nav : undefined, 1)}</td>
-            </tr>
-          ))}
-          <tr>
-            <td>USD</td>
-            <td>—</td>
-            <td>—</td>
-            <td>1.00</td>
-            <td>{num(b.cash)}</td>
-            <td>—</td>
-            <td>{pc(nav ? b.cash / nav : undefined, 1)}</td>
-          </tr>
-        </tbody>
-      </table>
-      {!rows.length ? (
-        <div className="cash">
-          <span>Cash only · no open positions</span>
-          {!b.snapshot && (
-            <button onClick={() => run('ORD')}>
-              <Plus size={13} /> Paper order
-            </button>
-          )}
-          <button onClick={() => toggle(true)}>New portfolio</button>
-        </div>
-      ) : (
-        <div className="note">
-          USD · average cost · * stale or unavailable · daily marks · cash distributions and splits require
-          manual reconciliation.
-        </div>
-      )}
-    </>
-  )
-}
+import { Desk } from './ui.tsx'
+import { useBroker } from './trading/session.ts'
+import { analysisBook } from './trading/positions.ts'
 const descriptions: Record<keyof Rules, string> = {
   benchmark: 'Benchmark symbol',
   cashFloor: 'Minimum cash %',
@@ -234,9 +53,9 @@ function Mandate({ b }: { b: Book }) {
         </label>
       ))}
       <div className="note">
-        Applies to this portfolio. Daily caps reset at UTC midnight. Volatility and minimum benefit govern
-        proposals. Orders have separate cash, size, turnover, eligibility, restriction and concentration
-        checks.
+        Simulator and research settings. Broker execution limits are set separately in TRADE. Daily caps reset
+        at UTC midnight. Volatility and minimum benefit govern proposals. Orders have separate cash, size,
+        turnover, eligibility, restriction and concentration checks.
       </div>
       <button className="primary">Save version {b.version + 1}</button>
     </form>
@@ -255,13 +74,6 @@ function Orders({ s }: { s: string }) {
   const est = mark
     ? mark * (1 + ((side === 'BUY' ? 1 : -1) * (r.spread / 2 + r.slippage)) / 10000)
     : undefined
-  if (b.snapshot)
-    return (
-      <Empty>
-        {b.name} · read-only holdings. Choose a simulator portfolio for local orders.{' '}
-        <Nav items={['PORT', 'ALLOC']} />
-      </Empty>
-    )
   async function submit(x: any) {
     if (busy) return
     lock(true)
@@ -378,9 +190,7 @@ function Execution() {
   const { state, act, online } = useDesk()
   return (
     <>
-      <div className="strip">
-        Internal paper broker · {state.books.filter((b) => !b.snapshot).length} accounts
-      </div>
+      <div className="strip">Internal paper broker · {state.books.length} accounts</div>
       <div className="note">
         Service {online ? 'responding' : 'unavailable'} · Last response {stamp(state.now)} UTC. Manual
         matching only. Working orders persist on restart and require another explicit match. Stop blocks all
@@ -410,16 +220,14 @@ function Execution() {
           </tr>
         </thead>
         <tbody>
-          {state.books
-            .filter((b) => !b.snapshot)
-            .map((b) => (
-              <tr key={b.id}>
-                <td>{b.name}</td>
-                <td>{b.orders.filter(openOrder).length}</td>
-                <td>{num(b.cash)}</td>
-                <td>v{b.version}</td>
-              </tr>
-            ))}
+          {state.books.map((b) => (
+            <tr key={b.id}>
+              <td>{b.name}</td>
+              <td>{b.orders.filter(openOrder).length}</td>
+              <td>{num(b.cash)}</td>
+              <td>v{b.version}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </>
@@ -512,7 +320,7 @@ function Attribution({ r }: { r: Risk }) {
   )
 }
 function Allocator({ r }: { r: Risk }) {
-  const { b, act, state } = useDesk()
+  const { b, act, state, run } = useDesk()
   const [method, set] = useState('Minimum variance')
   let a: ReturnType<typeof allocate>
   try {
@@ -544,7 +352,7 @@ function Allocator({ r }: { r: Risk }) {
             <th>Current</th>
             <th>Proposed</th>
             <th>Shares Δ</th>
-            <th>{b.snapshot ? 'Proposed USD' : 'Ticket'}</th>
+            <th>Ticket</th>
           </tr>
         </thead>
         <tbody>
@@ -555,8 +363,16 @@ function Allocator({ r }: { r: Risk }) {
               <td>{pc(a.actual[i])}</td>
               <td className={tone(a.trades[i])}>{signed(a.trades[i], 0)}</td>
               <td>
-                {b.snapshot
-                  ? signed(a.trades[i] * p.px!)
+                {b.broker
+                  ? !!a.trades[i] && (
+                      <button
+                        className="link"
+                        disabled={!!a.reasons.length}
+                        onClick={() => run(p.symbol + ' TRADE')}
+                      >
+                        Review {signed(a.trades[i] * p.px!)} USD
+                      </button>
+                    )
                   : !!a.trades[i] &&
                     !a.reasons.length && (
                       <button
@@ -601,21 +417,23 @@ function Allocator({ r }: { r: Risk }) {
       <div className="note">
         USD utility proxy · 1.5 × annual variance reduction × NAV, less spread, fees, slippage and 10 bp
         uncertainty on turnover. No-trade Δ = 0. Existing names only. Tests 1% steps toward target.{' '}
-        {b.snapshot
-          ? 'Read-only proposal. No order routing.'
+        {b.broker
+          ? 'Review opens a fresh broker ticket. Enter quantity and limit before confirming.'
           : 'Each Paper button submits one simulated market order and recalculates. Check ORD for partial fills.'}
       </div>
-      <button
-        className="link"
-        onClick={() =>
-          act({
-            kind: 'experiment',
-            report: { version: 'alloc-1', method, mandate: b.rules, inputs: r, proposal: a },
-          })
-        }
-      >
-        Archive comparison
-      </button>
+      {!b.broker && (
+        <button
+          className="link"
+          onClick={() =>
+            act({
+              kind: 'experiment',
+              report: { version: 'alloc-1', method, mandate: b.rules, inputs: r, proposal: a },
+            })
+          }
+        >
+          Archive comparison
+        </button>
+      )}
     </>
   )
 }
@@ -687,17 +505,19 @@ function Scenario({ r }: { r: Risk }) {
         Hypothetical linear impact. Unselected holdings and cash held flat. Alternative before costs,
         regardless of eligibility.
       </div>
-      <button
-        className="link"
-        onClick={() =>
-          act({
-            kind: 'experiment',
-            report: { version: 'shock-1', target, shocks, impact, rows: r.rows, nav: r.nav, alt },
-          })
-        }
-      >
-        Save scenario
-      </button>
+      {!b.broker && (
+        <button
+          className="link"
+          onClick={() =>
+            act({
+              kind: 'experiment',
+              report: { version: 'shock-1', target, shocks, impact, rows: r.rows, nav: r.nav, alt },
+            })
+          }
+        >
+          Save scenario
+        </button>
+      )}
     </>
   )
 }
@@ -744,26 +564,65 @@ function Factors({ r }: { r: Risk }) {
 }
 export function Portfolio({ fn, s }: { fn: Fn; s: string }) {
   const { b, feed } = useDesk()
-  if (fn === 'PORT') return <Holdings />
   if (fn === 'MDT') return <Mandate b={b} key={b.version + b.id} />
   if (fn === 'ORD') return <Orders key={s + b.id} s={s} />
   if (fn === 'EXEC') return <Execution />
   if (fn === 'AUD' || fn === 'EVO') return <Audit research={fn === 'EVO'} />
+  return <AccountAnalysis fn={fn} />
+}
+function AccountAnalysis({ fn }: { fn: Fn }) {
+  const ctx = useDesk(),
+    broker = useBroker()
+  const remote = broker?.route
+  const b =
+    remote && broker?.snapshot
+      ? analysisBook(broker.snapshot, broker.route + ' ' + broker.account, ctx.b.rules)
+      : undefined
+  const symbols = b?.positions.map((p) => p.symbol).join(' ') || ''
+  useEffect(() => {
+    if (symbols) symbols.split(' ').forEach((symbol) => ctx.need(symbol))
+  }, [symbols])
+  if (remote && (!broker?.at || Date.now() - broker.at > 45000))
+    return (
+      <Empty>
+        Refresh the broker account. <Nav items={['PORT']} />
+      </Empty>
+    )
+  if (remote && !b)
+    return (
+      <Empty>
+        Analytics require USD cash and long US stock positions. <Nav items={['PORT']} />
+      </Empty>
+    )
+  if (!remote && !ctx.b.positions.length)
+    return (
+      <Empty>
+        Connect an account to analyze positions. <Nav items={['PORT', 'TRADE']} />
+      </Empty>
+    )
+  return (
+    <Desk.Provider value={{ ...ctx, b: b ?? ctx.b }}>
+      <Analytics fn={fn} />
+    </Desk.Provider>
+  )
+}
+function Analytics({ fn }: { fn: Fn }) {
+  const { b, feed } = useDesk()
   const r = risk(b, feed)
   if (!r)
     return (
       <Empty>
         {b.positions.length
           ? b.name + ' needs USD equity or ETF positions and 60 matching adjusted returns.'
-          : 'Import holdings to calculate this view.'}{' '}
+          : 'No open positions to analyze.'}{' '}
         <Nav items={['PORT', 'DATA']} />
       </Empty>
     )
   return (
     <>
       <div className="source">
-        {b.name} · {r.dates.length} observations · {r.dates[0]} — {r.dates.at(-1)}{' '}
-        {r.unsafe && <b className="dn">Review freshness</b>}
+        {b.broker ? 'Broker holdings · daily research marks' : 'Simulation'} · {b.name} · {r.dates.length}{' '}
+        observations · {r.dates[0]} — {r.dates.at(-1)} {r.unsafe && <b className="dn">Review freshness</b>}
       </div>
       {fn === 'RISK' ? (
         <Attribution r={r} />

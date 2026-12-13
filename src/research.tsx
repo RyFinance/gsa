@@ -10,8 +10,9 @@ export function Research({ fn, s }: { fn: Fn; s: string }) {
   const q = feed[s],
     other = feed[peer]
   if (!q) return <Empty>{errors[s]}</Empty>
-  const bars = complete(q),
-    dates = bars[0].date + ' — ' + bars.at(-1)!.date
+  const bars = complete(q)
+  if (!bars.length) return <Empty>No completed observations.</Empty>
+  const dates = bars[0].date + ' — ' + bars.at(-1)!.date
   const warn = (
     <Empty>
       Insufficient aligned or recent observations. <Nav items={['DATA']} />
@@ -94,7 +95,17 @@ export function Research({ fn, s }: { fn: Fn; s: string }) {
             <table>
               <thead>
                 <tr>
-                  {['Lookback', 'P05', 'P50', 'P95', 'Tests', 'Coverage', 'MAE', 'Zero MAE'].map((x) => (
+                  {[
+                    'Lookback',
+                    'P05',
+                    'P50',
+                    'P95',
+                    'Tests',
+                    'Coverage',
+                    'MAE',
+                    'Zero MAE',
+                    'Skill vs zero',
+                  ].map((x) => (
                     <th key={x}>{x}</th>
                   ))}
                 </tr>
@@ -110,14 +121,15 @@ export function Research({ fn, s }: { fn: Fn; s: string }) {
                     <td>{pc(m.coverage)}</td>
                     <td>{pc(m.mae)}</td>
                     <td>{pc(m.baseline)}</td>
+                    <td>{m.baseline > 0 ? pct(1 - m.mae / m.baseline) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <div className="note">
-              Trailing empirical adjusted returns. Walk-forward 90% interval coverage and median
-              absolute-error comparison against a zero-return forecast (mean absolute errors). Overlapping
-              training returns. Low test counts give imprecise coverage. No edge established.
+              Walk-forward tests use a 90% interval. Positive skill means the median forecast reduced mean
+              absolute error relative to predicting zero return. Training returns overlap. Small test samples
+              can give unstable estimates.
             </div>
           </>
         )}

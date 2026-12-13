@@ -1,6 +1,6 @@
 # GSA · Globally Secured Assets
 
-A local macOS terminal for market research, read-only USD holdings and portfolio analysis. The optional simulator is separate from imported holdings. The desktop **TRADE** ticket can send real orders through IBKR and Alpaca. Read the [trading guide](docs/trading.md) before connecting. Its name does not imply protection of capital.
+A standalone macOS terminal for market research, broker positions, risk analysis and order management. The desktop **TRADE** ticket can send real orders through IBKR and Alpaca. Read the [trading guide](docs/trading.md) before connecting. Its name does not imply protection of capital.
 
 ## Start
 
@@ -18,19 +18,15 @@ The app embeds the compiled interface and service, records the local Node execut
 
 * Choose **Markets**. Click a row to link the chart and news. Double-click to chart. Use the star to maintain a watchlist. Sort market columns by clicking their headings.
 * Press **⌘K** or **/** and enter `NVDA US Equity GP`. Enter `SPY` in the comparison field to plot percentage moves from the first common date. Use the chart crosshair, mouse wheel and drag. Press **Shift+Enter** in the command bar to open another panel beside the focused one.
-* Click a panel title to change functions. Hover over the header for docking and export controls. Drag a divider to resize, drag a header to exchange panes, or use the split, link, window, CSV and expand controls. Esc exits expansion. The + near the workspace tabs duplicates a layout. The settings menu adjusts typography and table spacing. Desks, layouts, linked symbols, pins, history, watchlist and alerts persist in WebKit or browser local storage. Temporary chart ranges, sort order, filters and forms reset. Detached windows are independent.
-* Choose **Portfolio** and **Import CSV**. Set available cash separately. The default creates a new read-only snapshot. Choose Order simulation explicitly for a simulator portfolio. The server refuses orders against read-only snapshots. Pre-existing simulator accounts keep their original mode. It does not replace an existing one. Use the account selector to switch. Only USD equities and ETFs support book valuation. CSV takes 1–50 unique symbols, positive quantities and average cost per share including prior commissions. A blank file creates a cash-only account.
-* Open **Execution** or enter **NVDA TRADE** for the desktop broker ticket, account limits, orders and fills. The ticket starts disconnected. Live broker routes have only been exercised against fixtures. **Simulator** opens the local simulated account.
+* Click a panel title to change functions. Hover over the header for docking controls. Drag a divider to resize, drag a header to exchange panes, or use the split, link, window and expand controls. Esc exits expansion. The + near the workspace tabs duplicates a layout. The settings menu adjusts typography and table spacing. Desks, layouts, linked symbols, pins, history, watchlist and alerts persist in WebKit or browser local storage. Temporary chart ranges, sort order, filters and forms reset. Detached windows are independent.
+* Use **POS** or **Execution → Positions** for broker shares, average costs, marks, value and unrealized P&L where available. Open a ticket directly from a position. **RISK**, **ALLOC**, **SCEN** and **DNA** use eligible long USD stocks and cash from the active broker with daily research prices. When disconnected, they can use an explicitly identified simulator account with holdings. Legacy imported books remain on disk and cannot receive orders.
+* Open **Execution** or enter **NVDA TRADE** for the desktop broker ticket, account limits, orders and fills. The ticket starts disconnected. Connect an account, review limits and arm before submitting orders. Live order routing has only been exercised against fixtures. **Simulator** opens the local simulated account.
 * Check **MDT** before simulating orders. The separate simulator starts with $100,000 of simulated cash and editable example limits. **ORD** sends a local paper market order when the limit is empty. Otherwise the limit must cross the modeled price. Match requests process one clip and recheck eligibility. Check the blotter for rejection, partial fill or open status. **EXEC** stops matching globally, optionally canceling outstanding orders. It never liquidates holdings.
 * The default paper engine uses the last completed daily mark and rejects partial sessions, failed feeds, marks over 96 hours old and observations retrieved over one hour ago. Use **DATA** to refresh. If the current daily bar is still forming, matching is unavailable. This is an end-of-day simulator, not a venue emulator.
 
-Example input for testing the CSV format, with illustrative quantities and costs only.
+## Chart controls
 
-```csv
-symbol,qty,cost
-AAPL,10,150
-SPY,5,500
-```
+Wheel or pinch to zoom, then drag to pan. Expand a panel or widen the window to reveal more history at the current zoom. Double-click the plot or use Reset to return to the selected preset. Daily charts fetch up to ten years when you choose 5Y or 10Y or approach the start of the initial two years. Actual coverage depends on listing history and feed availability. Intraday charts use 15-minute bars. Add a symbol in **+ Compare** for percentage price changes from the first common session in view. The visible date range and number of bars appear below the chart.
 
 ## Function directory
 
@@ -46,7 +42,7 @@ SPY,5,500
 | ECO, ERN, YC | US BLS schedule, dated Nasdaq earnings estimates and US Treasury par curve |
 | NVDA GP, GIP, HP, DVD | Daily bars, extended-session 15-minute bars, price table, distributions and splits |
 | NVDA DES, FA, RV, FIL, CN | Security metadata, annual and quarterly accounts, peer multiples, optional filings and headlines |
-| PORT, RISK, DNA, CORR | Accounts, marginal variance shares, factor proxies and paired correlations |
+| POS, PORT, RISK, DNA, CORR | Broker positions, marginal variance shares, factor proxies and paired correlations |
 | MDT, ALLOC, SCEN | Versioned limits, candidate trades, single-name and market shocks, worst paired day, reverse loss thresholds |
 | TRADE, OMS | Desktop broker account, order review, fills, cancel and revise, emergency stop and audit |
 | ORD, EXEC, AUD | Local order blotter, halt and resume, JSON event export |
@@ -65,7 +61,7 @@ Use **AAPL GIP** for [Massive](https://massive.com/docs/llms.txt), **AAPL FA** t
 
 ## Massive feed
 
-Enter **NVDA GIP**, then choose **Massive** in the source selector. GSA requests [US stock aggregates](https://massive.com/docs/rest/stocks/aggregates/custom-bars) via HTTPS with bearer authentication. This view shows the last five available sessions of 15-minute bars, timestamps at bar start. The selected provider is explicit. Access failures appear in the panel. No automatic fallback or streaming connection. Massive data is cached in memory for one minute and throttled to five requests per minute. Daily bars, portfolio analytics and the simulator continue to use the existing daily provider. The subscription controls data latency. A real-time entitlement does not make the chart tick-by-tick.
+Enter **NVDA GIP**, then choose **Massive** in the source selector. GSA requests [US stock aggregates](https://massive.com/docs/rest/stocks/aggregates/custom-bars) via HTTPS with bearer authentication. This view starts at five sessions and retains up to 30 sessions of 15-minute bars within a 45-calendar-day request. Timestamps are bar starts. The selected provider is explicit. Access failures appear in the panel. No automatic fallback or streaming connection. Massive data is cached in memory for one minute and throttled to five requests per minute. Daily bars, portfolio analytics and the simulator continue to use the existing daily provider. The subscription controls data latency. A real-time entitlement does not make the chart tick-by-tick.
 
 ## Sources and privacy
 
@@ -78,12 +74,14 @@ Enter **NVDA GIP**, then choose **Massive** in the source selector. GSA requests
 ## Verification
 
 ```sh
-npm run check
-npm test
-npm run build
+npm run verify
+npm run qa:models
+npm run qa:chart
 npm run qa
+npm run desktop
+npm run qa:native
 ```
 
-Unit tests use isolated deterministic test data and temporary SQLite stores. Browser tests require installed Chrome and network access. They spawn a temporary service on port 8897, exercise actual provider responses, submit only to an isolated simulator, restart the service and save local screenshots to the ignored qa-artifacts folder. Delays and outages can cause failures. No market data or test ledgers are checked in.
+Unit tests use isolated deterministic test data and temporary SQLite stores. Browser tests require installed Chrome and network access. They use isolated services on ports 8897 and 8898, exercise actual provider responses, submit only to an isolated simulator, restart the service and save local screenshots to the ignored qa-artifacts folder. Delays and outages can cause failures. No market data or test ledgers are checked in.
 
 See [design and acceptance plan](docs/design.md) and [methods, coverage and gaps](docs/status.md). MIT for original code. The build generates third-party notices and includes them in the app. Charts use [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/).

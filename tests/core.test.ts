@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { command, defaults, type Order, type Quote, valuation, stale } from '../src/model.ts'
+import { command, fresh, defaults, type Order, type Quote, valuation, stale } from '../src/model.ts'
 import { Store } from '../src/store.ts'
-import { importBook, mandate, ticket, execute } from '../src/broker.ts'
+import { mandate, ticket, execute } from '../src/broker.ts'
 import {
   align,
   stats,
@@ -43,7 +43,7 @@ function quote(px = 100, symbol = 'AAA', n = 1): Quote {
   }
 }
 function fixture(cash = 10000) {
-  const b = importBook('Test', cash, '')
+  const b = fresh('Test', cash)
   mandate(b, { ...defaults, spread: 0, slippage: 0, fee: 1, clip: 2 })
   return b
 }
@@ -73,14 +73,16 @@ test('cash, cost and P&L across clips and partial sale', () => {
   assert.equal(valuation(b, { AAA: quote(110) }).nav, 10027)
   assert.throws(() => execute(b, o, { AAA: quote() }, false, now))
 })
-test('CSV rejects duplicates and negatives, no partial NAV', () => {
-  const csv = 'symbol,qty,cost\nAAA,1.5,20\nBBB,1,30'
-  const b = importBook('Test', 1, csv)
+test('missing or non-USD prices never produce a partial NAV', () => {
+  const b = {
+    ...fresh('Test', 1),
+    positions: [
+      { symbol: 'AAA', qty: 1.5, cost: 20 },
+      { symbol: 'BBB', qty: 1, cost: 30 },
+    ],
+  }
   assert.equal(valuation(b, { AAA: quote() }).nav, undefined)
   assert.equal(valuation(b, { AAA: quote(), BBB: { ...quote(), currency: 'CAD' } }).nav, undefined)
-  assert.throws(() => importBook('X', 0, csv + '\nAAA,3,5'))
-  assert.throws(() => importBook('X', 0, csv.replace('1.5', '-4')))
-  assert.throws(() => importBook('X', -1, ''))
 })
 test('limit not crossed, duplicate and invalid mandate do not fill', () => {
   const b = fixture(),
@@ -192,7 +194,10 @@ test('pairing excludes skipped sessions and incomplete bars', () => {
   p.bars.splice(2, 1)
   p.partial = true
   assert.equal(align([q, p]).dates.length, 2)
-  assert.equal(risk(importBook('Test', 1000, 'symbol,qty,cost\nAAA,1,5'), { AAA: q }), undefined)
+  assert.equal(
+    risk({ ...fresh('Test', 1000), positions: [{ symbol: 'AAA', qty: 1, cost: 5 }] }, { AAA: q }),
+    undefined,
+  )
 })
 test('projection respects budget, cap, and infeasibility', () => {
   const v = project([0.2, 0.8], [0.6, 0.6], 1)
@@ -201,7 +206,13 @@ test('projection respects budget, cap, and infeasibility', () => {
   assert.throws(() => project([1], [0.8], 1))
 })
 test('risk decomposition, cost-sensitive proposal, no trade, reproducibility', () => {
-  const b = importBook('Test', 30000, 'symbol,qty,cost\nAAA,380,50\nBBB,100,50')
+  const b = {
+    ...fresh('Test', 30000),
+    positions: [
+      { symbol: 'AAA', qty: 380, cost: 50 },
+      { symbol: 'BBB', qty: 100, cost: 50 },
+    ],
+  }
   b.rules.maxWeight = 80
   b.rules.volTarget = 50
   b.rules.threshold = 0
@@ -258,25 +269,18 @@ test('forecast is verified before display and first score survives a data revisi
 })
 
 import { Massive, stockBars } from '../src/massive.ts'
-test('imported holdings default to read-only, including service calls', () => {
+test('retired imports cannot create or route orders, old records stay on disk', () => {
   const db = new Store(':memory:')
   try {
-    const book = db.state().books[0].id
-    const state = db.act({
-      book,
-      id: 'snapshot-1',
-      kind: 'import',
-      csv: 'symbol,qty,cost\nAAA,10,100',
-      name: 'My holdings',
-      cash: 1000,
-    })
-    const current = state.books.find((b) => b.snapshot)
-    assert.ok(current)
+    const book = db.state().books[0]
+    db.write('books', 'archived', { ...book, id: 'archived', snapshot: true })
+    assert.equal(db.state().books.length, 1)
+    assert.throws(() => db.act({ book: book.id, rev: 0, id: 'import-01', kind: 'import' }), /Unknown action/)
     assert.throws(
-      () => db.act({ ...buy, book: current.id, id: 'order-02', kind: 'order', rev: current.rev }),
-      /read-only/,
+      () => db.act({ ...buy, book: 'archived', rev: 0, id: 'order-02', kind: 'order' }),
+      /Unknown simulator/,
     )
-    assert.equal(db.state().events.length, 1)
+    assert.ok(db.read('books', 'archived'))
   } finally {
     db.db.close()
   }

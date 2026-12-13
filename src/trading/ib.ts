@@ -191,7 +191,11 @@ export async function ibkr(
             fills.set(f.permId, { qty: prev.qty + f.shares, gross: prev.gross + gross })
             turnover += gross
           })
-          ib.reqAccountSummary(id, 'All', 'NetLiquidation,SettledCash,AvailableFunds,BuyingPower')
+          ib.reqAccountSummary(
+            id,
+            'All',
+            'NetLiquidation,SettledCash,AvailableFunds,BuyingPower,TotalCashValue',
+          )
           ib.reqPositions()
           ib.reqCompletedOrders(true)
           ib.reqAllOpenOrders()
@@ -225,6 +229,8 @@ export async function ibkr(
       return {
         account,
         equity: tags.NetLiquidation,
+        cash: tags.TotalCashValue,
+        usdStocks: !block,
         available: Math.min(tags.SettledCash, tags.AvailableFunds, tags.BuyingPower),
         turnover,
         positions,

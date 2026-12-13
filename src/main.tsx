@@ -8,7 +8,6 @@ import {
   Maximize2,
   Minimize2,
   ExternalLink,
-  Download,
   Link2,
   Unlink,
   X,
@@ -20,8 +19,7 @@ import {
   CircleHelp,
   Settings2,
 } from 'lucide-react'
-import { risk, allocate } from './quant.ts'
-import { type Fn, type Feed, valuation, command, functions, stale, last, valid } from './model.ts'
+import { type Fn, type Feed, command, functions, stale, last, valid } from './model.ts'
 import {
   Desk,
   type Context,
@@ -31,9 +29,7 @@ import {
   useSaved,
   useDesk,
   flags,
-  csv,
   Empty,
-  num,
   stamp,
 } from './ui.tsx'
 import { Connections, Dataset } from './datasets.tsx'
@@ -56,11 +52,6 @@ const initial = (): Workspace[] => [
     name: 'Markets',
     symbol: 'NVDA',
     tree: x(28, pane('WORLD'), y(60, pane('GP'), x(64, pane('NEWS'), pane('SECT')))),
-  },
-  {
-    name: 'Portfolio',
-    symbol: 'SPY',
-    tree: y(49, x(57, pane('PORT'), pane('RISK')), x(57, pane('ALLOC'), pane('SCEN'))),
   },
   {
     name: 'Research',
@@ -95,7 +86,7 @@ function Content({ fn, s }: { fn: Fn; s: string }) {
   if (['WORLD', 'MON', 'WEI', 'FX', 'EQS'].includes(fn)) return <Monitor fn={fn} s={s} />
   if (['ECO', 'ERN', 'RV', 'CORR'].includes(fn)) return <Discovery fn={fn} s={s} />
   if (['BOC', 'BLS', 'WB', 'COT', 'FRED', 'TAPE', 'FMP'].includes(fn)) return <Dataset fn={fn} s={s} />
-  if (fn === 'TRADE') return <Trading s={s} />
+  if (fn === 'TRADE' || fn === 'PORT') return <Trading s={s} positions={fn === 'PORT'} />
   if (fn === 'SECT') return <Sectors />
   if (fn === 'GP' || fn === 'GIP') return <Chart s={s} intra={fn === 'GIP'} />
   if (fn === 'ALRT') return <Alerts />
@@ -343,11 +334,35 @@ function App() {
             leaves(t)
               .map((n) => n.fn)
               .join() === 'PORT,ORD,MDT,EXEC'
-            ? { ...w, tree: initial()[3].tree }
+            ? { ...w, tree: initial()[2].tree }
             : w
         }),
       )
       localStorage.setItem('gsa.layout.v3', '1')
+    }
+    if (!isolated && !localStorage.getItem('gsa.layout.v5')) {
+      const index = workspaces.findIndex((w) => {
+        const t = w.tree
+        return (
+          w.name === 'Portfolio' &&
+          'dir' in t &&
+          t.dir === 'y' &&
+          t.ratio === 49 &&
+          'dir' in t.a &&
+          'dir' in t.b &&
+          t.a.ratio === 57 &&
+          t.b.ratio === 57 &&
+          leaves(t).every((n) => !n.locked) &&
+          leaves(t)
+            .map((n) => n.fn)
+            .join() === 'PORT,RISK,ALLOC,SCEN'
+        )
+      })
+      if (index >= 0 && workspaces.length > 1) {
+        save((prev) => prev.filter((_, i) => i !== index))
+        goTo(idx === index ? 0 : idx > index ? idx - 1 : idx)
+      }
+      localStorage.setItem('gsa.layout.v5', '1')
     }
     const t = workspaces[0]?.tree
     if (
@@ -387,8 +402,7 @@ function App() {
   const desk = workspaces[idx] || workspaces[0],
     nodes = leaves(desk.tree),
     symbol = desk.symbol
-  const b =
-    state?.books.find((a) => a.id === account) ?? state?.books.find((a) => a.snapshot) ?? state?.books[0]
+  const b = state?.books.find((a) => a.id === account) ?? state?.books[0]
   function toast(x: string) {
     notify(x)
   }
@@ -430,7 +444,6 @@ function App() {
       sync(data)
       connect(true)
       const log = data.events.find((e) => e.id === id)
-      if (input.kind === 'import') selectBook(log.book)
       const order = log.payload.result?.order
       toast(
         order
@@ -580,7 +593,8 @@ function App() {
         key={id}
         id={id}
         data-fn={fn}
-        className={active === id ? 'active' : ''}
+        className={[active === id ? 'active' : '', zoom === id ? 'expanded' : ''].join(' ')}
+        inert={!!zoom && zoom !== id}
         onPointerDown={() => focus(id)}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -646,15 +660,6 @@ function App() {
                 {t.locked ? <Unlink /> : <Link2 />}
               </button>
             )}
-            <button
-              title="Export table CSV"
-              onClick={() => {
-                if (!csv(document.getElementById(id)!, fn + '-' + s))
-                  toast('No table in this view. Use HP for historical prices.')
-              }}
-            >
-              <Download />
-            </button>
             {!zoom && (
               <>
                 <button title="Split horizontally" onClick={() => edit(id, (n) => x(50, n, pane('MON')))}>
@@ -727,16 +732,6 @@ function App() {
         Connecting to GSA on loopback… <button onClick={status}>Retry</button>
       </Empty>
     )
-  const { nav } = valuation(b, feed),
-    r = risk(b, feed)
-  let review = '—'
-  if (r)
-    try {
-      const a = allocate(b, r)
-      review = a.reasons.length ? 'Hold' : a.trades.filter(Boolean).length + ' proposed'
-    } catch {
-      review = 'Infeasible'
-    }
   const hits = alerts.filter(
     (a) => !stale(feed[a.s]) && (a.above ? last(feed[a.s])! > a.price : last(feed[a.s])! < a.price),
   ).length
@@ -844,7 +839,9 @@ function App() {
             </label>
             <button
               onClick={() => {
-                changeDesk({ tree: initial()[Math.min(idx, 3)].tree })
+                changeDesk({
+                  tree: initial().find((w) => w.name === desk.name)?.tree ?? initial()[Math.min(idx, 2)].tree,
+                })
                 tab(idx)
               }}
             >
@@ -862,7 +859,7 @@ function App() {
             )}
           </div>
         )}
-        <div className="workspace">{tree(nodes.find((n) => n.id === zoom) ?? desk.tree)}</div>
+        <div className={zoom ? 'workspace maximizing' : 'workspace'}>{tree(desk.tree)}</div>
         <footer>
           <BrokerStatus />
           <button onClick={() => run('DATA')}>
@@ -872,15 +869,6 @@ function App() {
             {Object.keys(errors).length ? ' · ' + Object.keys(errors).length + ' unavailable' : ''}
           </button>
           <span>Daily · delay unknown</span>
-          {b.snapshot && (
-            <>
-              <button onClick={() => run('PORT')}>
-                {b.name} · USD {num(nav)}
-              </button>
-              <button onClick={() => run('RISK')}>Vol {r ? num(r.vol * 100, 1) + '%' : '—'}</button>
-              <button onClick={() => run('ALLOC')}>{review}</button>
-            </>
-          )}
           <span className="spacer" />
           {state.halt && (
             <button className="dn" onClick={() => run('EXEC')}>

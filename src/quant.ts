@@ -32,8 +32,8 @@ export function stats(a: number[]) {
     ret: wealth - 1,
     var95: quantile(loss, 0.95),
     es: mean(tail),
-    sharpe: (mean(a) * 252) / vol,
-    sortino: (mean(a) * 252) / downside,
+    sharpe: vol > 0 ? (mean(a) * 252) / vol : undefined,
+    sortino: downside > 0 ? (mean(a) * 252) / downside : undefined,
   }
 }
 export const complete = (q: Quote) => (q.partial ? q.bars.slice(0, -1) : q.bars)
@@ -45,7 +45,8 @@ export function align(qs: Quote[], limit = 504) {
     for (let i = 1; i < b.length; i++) {
       const a = b[i - 1],
         z = b[i]
-      if (a.a && z.a) m.set(a.date + '/' + z.date, z.a / a.a - 1)
+      if (a.a && z.a && a.a > 0 && z.a > 0 && Number.isFinite(z.a / a.a) && a.date < z.date)
+        m.set(a.date + '/' + z.date, z.a / a.a - 1)
     }
     return m
   })
@@ -71,6 +72,7 @@ export function risk(b: Book, feed: Feed) {
   const matrix = series.map((x, i) => series.map((y, j) => cov(x, y) * 252 * (i === j ? 1 : 0.9)))
   const marginal = matrix.map((row) => dot(w, row)),
     v = dot(marginal, w)
+  if (!Number.isFinite(v) || v <= 0) return
   const contributions = marginal.map((x, i) => (w[i] * x) / v)
   const unsafe = qs.some((q) => stale(q) || q.partial || q.bars.at(-1)!.date !== dates.at(-1))
   return {
@@ -171,7 +173,7 @@ export function relay(q: Quote, other: Quote, lag = 1) {
     series: [a, b],
     dates,
   } = align([q, other])
-  if (a.length < 100) return
+  if (!Number.isInteger(lag) || lag < 0 || a.length - lag < 100) return
   const x = b.slice(0, b.length - lag),
     y = a.slice(lag),
     cut = Math.floor(x.length * 0.7)
@@ -180,6 +182,7 @@ export function relay(q: Quote, other: Quote, lag = 1) {
   const rho = corr(x, y),
     z = Math.atanh(rho),
     se = 1.96 / Math.sqrt(x.length - 3)
+  if (![train, test, rho].every(Number.isFinite)) return
   return {
     n: x.length,
     start: dates[lag],
@@ -225,7 +228,13 @@ export function equilibrium(q: Quote, other: Quote) {
 }
 export function foresight(q: Quote, horizon: number) {
   const bars = complete(q)
-  if (bars.length < 300 || q.partial || stale(q) || bars.some((b) => !b.a) || ![1, 5, 21].includes(horizon))
+  if (
+    bars.length < 300 ||
+    q.partial ||
+    stale(q) ||
+    bars.some((b, i) => !b.a || b.a <= 0 || !Number.isFinite(b.a) || (i > 0 && b.date <= bars[i - 1].date)) ||
+    ![1, 5, 21].includes(horizon)
+  )
     return
   const a = bars.slice(horizon).map((v, i) => v.a! / bars[i].a! - 1)
   const models = [126, 252].map((window) => {
@@ -267,7 +276,7 @@ export function replay(q: Quote, other: Quote, bps: number) {
     series: [a, b],
     dates,
   } = align([q, other])
-  if (a.length < 160) return
+  if (a.length < 160 || !Number.isFinite(bps) || bps < 0 || bps > 500) return
   const rows = ['Security', 'Benchmark', 'Equal weight', 'Inverse volatility'].map((name, j) => {
     let prev = j === 1 ? 0 : j === 0 ? 1 : 0.5,
       turn = 0

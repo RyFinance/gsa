@@ -1,59 +1,8 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react'
-import { num, useDesk } from '../ui.tsx'
+import React, { useState, useEffect } from 'react'
+import { num, useDesk, signed, tone, Nav } from '../ui.tsx'
 import { Portfolio } from '../portfolio.tsx'
-import type { TradingDesk } from './desk.ts'
 import type { Route } from './types.ts'
-type View = ReturnType<TradingDesk['view']>
-const bridge = (window as any).webkit?.messageHandlers?.trading
-let current: View | undefined = {
-  account: '',
-  at: 0,
-  busy: false,
-  stopped: false,
-  expires: 0,
-  block: '',
-  notice: '',
-  log: [],
-  mark: undefined,
-  mode: '',
-  route: undefined,
-  snapshot: undefined,
-  limits: undefined,
-}
-let failure = '',
-  pending = false
-const subscribers = new Set<() => void>()
-const subscribe = (fn: () => void) => {
-  subscribers.add(fn)
-  return () => {
-    subscribers.delete(fn)
-  }
-}
-const update = () => subscribers.forEach((f) => f())
-const useBroker = () => useSyncExternalStore(subscribe, () => current)
-async function call(kind: string, params = {}) {
-  if (!bridge || (pending && !['stop', 'disarm'].includes(kind))) return
-  const manual = kind !== 'state'
-  if (manual) {
-    pending = true
-    failure = ''
-    current = current && { ...current }
-    update()
-  }
-  try {
-    const result = await bridge.postMessage({ kind, ...params })
-    current = result.view
-    if (result.error) failure = result.error
-  } catch (e) {
-    failure = String(e)
-    current = current && { ...current }
-  } finally {
-    if (manual) pending = false
-    update()
-  }
-}
-const status = (v: View) =>
-  [v.mode, v.route, v.account, v.stopped ? 'STOPPED' : v.limits ? 'ARMED' : 'Disarmed'].join(' · ')
+import { useBroker, bridge, failure, pending, call, status } from './session.ts'
 export function BrokerStatus() {
   const { run } = useDesk()
   const v = useBroker()
@@ -83,18 +32,18 @@ const routes: Record<Route, string> = {
   'Alpaca Paper': 'Broker simulation · separate paper keys · IEX quotes',
   Questrade: 'Positions and USD balances · access token and API server',
 }
-export function Trading({ s }: { s: string }) {
-  const { b, selectBook, state, pick } = useDesk()
+export function Trading({ s, positions = false }: { s: string; positions?: boolean }) {
+  const { b, selectBook, state, pick, run } = useDesk()
   const v = useBroker(),
     snap = v?.snapshot
   const [sim, showSim] = useState(false)
-  const [route, select] = useState<Route>('IBKR')
+  const [route, select] = useState<Route>(state.connections?.alpaca.configured ? 'Alpaca Paper' : 'IBKR')
   const [symbol, setSymbol] = useState(s),
     [side, choose] = useState('buy')
   const [qty, size] = useState(''),
     [price, limit] = useState('')
   const [tif, duration] = useState('DAY')
-  const [tab, change] = useState('Orders')
+  const [tab, change] = useState(positions ? 'Positions' : 'Orders')
   useEffect(() => {
     setSymbol(s)
     limit('')
@@ -102,7 +51,7 @@ export function Trading({ s }: { s: string }) {
   }, [s])
   const q = v?.mark?.symbol === symbol ? v.mark : null
   const connected = !!v?.route
-  const readonly = (v?.route || route) === 'Questrade'
+  const dataOnly = (v?.route || route) === 'Questrade'
   const ready = connected && !pending && !v?.busy
   const armed = v?.limits
   const gross = Number(qty) * Number(price)
@@ -113,9 +62,12 @@ export function Trading({ s }: { s: string }) {
         <button className={!sim ? 'selected' : ''} onClick={() => showSim(false)}>
           Broker
         </button>
-        <button className={sim ? 'selected' : ''} onClick={() => showSim(true)}>
-          Simulator
-        </button>
+        {!positions && (
+          <button className={sim ? 'selected' : ''} onClick={() => showSim(true)}>
+            Simulator
+          </button>
+        )}
+        {positions && <Nav items={['TRADE', 'RISK', 'ALLOC', 'SCEN']} s={s} />}
         <span className="spacer" />
         {connected ? (
           <>
@@ -132,15 +84,21 @@ export function Trading({ s }: { s: string }) {
       </div>
       {sim ? (
         <>
-          <div className="tools">
-            <select aria-label="Portfolio" value={b.id} onChange={(e) => selectBook(e.target.value)}>
-              {state.books.map((a) => (
-                <option value={a.id} key={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {state.books.length > 1 && (
+            <div className="tools">
+              <select
+                aria-label="Simulator account"
+                value={b.id}
+                onChange={(e) => selectBook(e.target.value)}
+              >
+                {state.books.map((a) => (
+                  <option value={a.id} key={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <Portfolio s={s} fn="ORD" />
           <Portfolio s={s} fn="EXEC" />
         </>
@@ -171,7 +129,7 @@ export function Trading({ s }: { s: string }) {
                   disabled={!bridge || pending}
                   onClick={() => call('connect', { route })}
                 >
-                  {bridge ? 'Connect read-only' : 'Desktop app required'}
+                  {bridge ? (dataOnly ? 'Connect positions' : 'Connect account') : 'Desktop app required'}
                 </button>
               </div>
               <div className="note">{routes[route]}</div>
@@ -202,7 +160,7 @@ export function Trading({ s }: { s: string }) {
               ))}
             </div>
           )}
-          {!readonly && (
+          {!dataOnly && !positions && (
             <>
               <div className="strip">
                 Order ticket <span className="spacer" /> US equities · USD · Limit{' '}
@@ -344,29 +302,68 @@ export function Trading({ s }: { s: string }) {
           </div>
           {!connected ? (
             <div className="note">
-              Connect to load account records. Credentials stay in the desktop session.
+              Connect to sync positions and orders. Trading requires account limits and confirmation.
             </div>
           ) : tab === 'Positions' ? (
-            <table>
-              <thead>
-                <tr>
-                  <th>Symbol</th>
-                  <th>Shares</th>
-                  <th>Avg cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {snap?.positions.map((p, i) => (
-                  <tr key={i}>
-                    <td>
-                      <button onClick={() => pick(p.symbol)}>{p.symbol}</button>
-                    </td>
-                    <td>{p.qty}</td>
-                    <td>{num(p.cost)}</td>
+            <>
+              {!positions && (
+                <div className="tools">
+                  <Nav items={['RISK', 'ALLOC', 'SCEN']} />
+                </div>
+              )}
+              <table>
+                <thead>
+                  <tr>
+                    <th>Symbol</th>
+                    <th>Shares</th>
+                    <th>Avg cost</th>
+                    <th>Mark</th>
+                    <th>Value</th>
+                    <th>Unrealized</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {snap?.positions.map((p, i) => (
+                    <tr key={i}>
+                      <td>
+                        <button className="link" onClick={() => pick(p.symbol)}>
+                          {p.symbol}
+                        </button>
+                      </td>
+                      <td>{p.qty}</td>
+                      <td>{num(p.cost)}</td>
+                      <td>{num(p.mark)}</td>
+                      <td>{num(p.value)}</td>
+                      <td className={tone(p.pnl)}>{signed(p.pnl)}</td>
+                      <td>
+                        {!dataOnly && (
+                          <button
+                            onClick={() => {
+                              if (positions) run(p.symbol + ' TRADE')
+                              else {
+                                pick(p.symbol)
+                                setSymbol(p.symbol)
+                                limit('')
+                                size('')
+                                choose('sell')
+                                change('Orders')
+                              }
+                            }}
+                          >
+                            {positions ? 'Ticket' : 'Sell'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!snap?.positions.length && <div className="note">No open positions.</div>}
+              <div className="source">
+                Broker values · {dataOnly ? 'Listing currency' : 'USD'} · — unavailable
+              </div>
+            </>
           ) : tab === 'Orders' ? (
             <>
               {orders.length ? (
@@ -419,7 +416,7 @@ export function Trading({ s }: { s: string }) {
                   </tbody>
                 </table>
               ) : (
-                <div className="note">{readonly ? 'Order access unavailable.' : 'No orders returned.'}</div>
+                <div className="note">{dataOnly ? 'Order access unavailable.' : 'No orders returned.'}</div>
               )}
               <div className="note">
                 Open orders can fill after stopping or disconnecting. Confirm cancellation before revising the

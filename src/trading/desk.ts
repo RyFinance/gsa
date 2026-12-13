@@ -91,7 +91,7 @@ export class TradingDesk {
         (this.venue?.route === 'IBKR' && this.account.startsWith('DU'))
           ? 'PAPER'
           : this.venue?.route === 'Questrade'
-            ? 'READ ONLY'
+            ? 'POSITIONS ONLY'
             : 'LIVE',
       route: this.venue?.route,
       account: this.account ? '…' + this.account.slice(-5) : '',
@@ -211,7 +211,7 @@ export class TradingDesk {
         try {
           this.venue = await this.connect(x.route, x.fields)
           await this.sync()
-          this.log('connected read-only')
+          this.log('connected disarmed')
         } catch (e) {
           this.close()
           throw e
@@ -366,17 +366,15 @@ export class TradingDesk {
         'Review expired, listing changed or price moved over 50 bp.',
       )
       const ref = 'GSA' + randomUUID().replaceAll('-', '').slice(0, 24)
-      this.db
-        .prepare("INSERT INTO routing(ref,owner,ticket,mid,state) VALUES(?,?,?,?,'pending')")
-        .run(
-          ref,
-          this.key,
-          JSON.stringify({
-            ...ticket,
-            before: s.positions.find((p) => p.symbol === ticket.symbol)?.qty ?? 0,
-          }),
-          mid,
-        )
+      this.db.prepare("INSERT INTO routing(ref,owner,ticket,mid,state) VALUES(?,?,?,?,'pending')").run(
+        ref,
+        this.key,
+        JSON.stringify({
+          ...ticket,
+          before: s.positions.find((p) => p.symbol === ticket.symbol)?.qty ?? 0,
+        }),
+        mid,
+      )
       this.log('submit', { ref, ...ticket, mid })
       this.blocked = 'Awaiting reconciliation · ' + ref
       try {

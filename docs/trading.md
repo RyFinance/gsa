@@ -1,6 +1,6 @@
 # Broker trading in GSA 0.3
 
-**Development build.** Live routes can transmit real orders. No external account was connected during development. The broker paths were checked with local fixtures. Broker acceptance, entitlements, settlement, real fills and reconnection across actual sessions remain unverified. Start with an isolated broker test account and compare each state in the broker's own interface. Keep direct broker access available.
+**Development build.** Live routes can transmit real orders. An Alpaca paper snapshot was verified. Order routing was tested with local fixtures. Broker acceptance, entitlements, settlement, real fills and reconnection across actual sessions remain unverified. Start with an isolated broker test account and compare each state in the broker's own interface. Keep direct broker access available.
 
 ## Connection requirements
 
@@ -13,7 +13,7 @@ Open **Execution → Broker** or run **NVDA TRADE** in the Mac app. Connect one 
 | Alpaca Live | Eligible active USD account, live trading key ID and secret with data access | [Trading API](https://docs.alpaca.markets/us/docs/orders-at-alpaca) and [latest IEX quotes](https://docs.alpaca.markets/us/reference/stocklatestquotes-1). IEX represents one venue. |
 | Questrade | Account number, access token and official API server origin from the broker | Read-only positions and USD balances. Costs use each listing's currency. Reconnect after expiry. [Questrade restricts order execution to partner developers](https://developer.questrade.com/home?language=en). |
 
-Massive is optional chart data. The order service ignores chart prices, forecasts, local portfolios and simulator permissions. Connecting starts in read-only mode. The broker credentials themselves may carry wider permissions. The GSA arming gate controls only orders submitted through this app.
+Massive is optional chart data. The order service ignores chart prices, forecasts, local portfolios and simulator permissions. The broker connects disarmed. Approve the account limits to enable order review. The broker credentials themselves may carry wider permissions. The GSA arming gate controls only orders submitted through this app.
 
 ## Order lifecycle
 

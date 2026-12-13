@@ -19,7 +19,7 @@ export function stockBars(raw: any, symbol: string, now = Date.now()): Quote {
     bars.push({ t, date: east.format(t), o, h, l, c, v, a: null })
   }
   if (!bars.length) throw Error('No valid Massive bars for ' + symbol)
-  const sessions = new Set([...new Set(bars.map((b) => b.date))].slice(-5))
+  const sessions = new Set([...new Set(bars.map((b) => b.date))].slice(-30))
   return {
     symbol,
     name: symbol,
@@ -59,7 +59,7 @@ export class Massive {
     this.requests = this.requests.filter((t) => now - t < 60000)
     if (this.requests.length >= 5) throw Error('Five requests in the past minute. Retry in a minute.')
     this.requests.push(now)
-    const from = east.format(now - 12 * 86400000),
+    const from = east.format(now - 45 * 86400000),
       to = east.format(now)
     const url =
       'https://api.massive.com/v2/aggs/ticker/' +

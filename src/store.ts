@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { type Book, type Feed, type Quote, fresh, openOrder } from './model.ts'
-import { importBook, mandate, ticket, execute, requireThat } from './broker.ts'
+import { mandate, ticket, execute, requireThat } from './broker.ts'
 import { complete, foresight } from './quant.ts'
 import { provide } from './providers.ts'
 export class Store {
@@ -15,7 +15,7 @@ export class Store {
  CREATE TABLE IF NOT EXISTS books(k TEXT PRIMARY KEY,v TEXT);
  CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, id TEXT UNIQUE,book TEXT,ts INTEGER,kind TEXT,payload TEXT);`)
     this.db.prepare('INSERT OR IGNORE INTO settings VALUES (?,?)').run('halt', 'false')
-    if (!this.db.prepare('SELECT 1 FROM books').get()) {
+    if (!this.db.prepare("SELECT 1 FROM books WHERE COALESCE(json_extract(v,'$.snapshot'),0)=0").get()) {
       const b = fresh()
       this.write('books', b.id, b)
     }
@@ -94,7 +94,7 @@ export class Store {
   }
   state() {
     const books = this.db
-      .prepare('SELECT v FROM books')
+      .prepare("SELECT v FROM books WHERE COALESCE(json_extract(v,'$.snapshot'),0)=0")
       .all()
       .map((r) => JSON.parse(String(r.v)))
     const events = this.db
@@ -104,10 +104,17 @@ export class Store {
       .all()
       .map((r) => ({
         ...r,
+        book: String(r.book),
         score: r.score ? JSON.parse(String(r.score)) : null,
         payload: JSON.parse(String(r.payload)),
       }))
-    return { books, halt: this.read('settings', 'halt'), events, now: Date.now() }
+    const active = new Set(books.map((b) => b.id))
+    return {
+      books,
+      halt: this.read('settings', 'halt'),
+      events: events.filter((e) => active.has(e.book)),
+      now: Date.now(),
+    }
   }
   act(x: any) {
     this.db.exec('BEGIN IMMEDIATE')
@@ -124,7 +131,7 @@ export class Store {
         return this.state()
       }
       let b: Book = this.read('books', x.book)
-      requireThat(b, 'Unknown portfolio')
+      requireThat(b && !b.snapshot, 'Unknown simulator account')
       let result: any
       if (x.kind === 'stop' || x.kind === 'resume') {
         this.write('settings', 'halt', x.kind === 'stop')
@@ -136,9 +143,6 @@ export class Store {
           }
           b = this.read('books', x.book)
         }
-      } else if (x.kind === 'import') {
-        b = importBook(x.name, x.cash, x.csv)
-        b.snapshot = x.mode !== 'simulation'
       } else if (x.kind === 'experiment' || x.kind === 'forecast') {
         requireThat(x.report && x.report.version, 'Versioned report required')
         if (x.kind === 'forecast') {
@@ -155,7 +159,6 @@ export class Store {
         requireThat(b.rev === x.rev, 'Portfolio changed. Refresh and try again.')
         if (x.kind === 'mandate') mandate(b, x.rules)
         else if (x.kind === 'order' || x.kind === 'step' || x.kind === 'cancel') {
-          requireThat(!b.snapshot, 'Imported holdings are read-only')
           const o = x.kind === 'order' ? ticket(b, x, now) : b.orders.find((o) => o.id === x.orderId)
           requireThat(o && openOrder(o), 'No working order')
           if (x.kind === 'cancel') o.status = 'CANCELED'

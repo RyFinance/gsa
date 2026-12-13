@@ -249,6 +249,7 @@ export async function provide(kind: string, s: string): Promise<any> {
   if (!valid(s)) throw Error('Invalid instrument')
   const key = encodeURIComponent(s)
   switch (kind) {
+    case 'history':
     case 'daily':
     case 'intra': {
       const intra = kind === 'intra'
@@ -259,8 +260,8 @@ export async function provide(kind: string, s: string): Promise<any> {
             key +
             '?' +
             (intra
-              ? 'range=5d&interval=15m&includePrePost=true'
-              : 'range=2y&interval=1d&events=div%2Csplits'),
+              ? 'range=1mo&interval=15m&includePrePost=true'
+              : 'range=' + (kind === 'history' ? '10y' : '2y') + '&interval=1d&events=div%2Csplits'),
         ),
         s,
         intra,

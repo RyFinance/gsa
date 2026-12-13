@@ -102,7 +102,7 @@ export function useData(kind: string, s: string, session = 0) {
   const version = ['filings', 'xbrl'].includes(provider)
     ? state.secContact
     : state.connections?.[provider as keyof ConnectionState]?.version
-  const key = [kind, s, epoch, session, version].join(':')
+  const key = [kind, s, session, version].join(':')
   const [r, set] = useState<any>({})
   useEffect(() => {
     if (!kind) return
@@ -113,7 +113,7 @@ export function useData(kind: string, s: string, session = 0) {
     return () => {
       live = false
     }
-  }, [key])
+  }, [key, epoch])
   return r.key === key ? r : {}
 }
 export function Empty({ children }: { children?: React.ReactNode }) {
@@ -175,19 +175,6 @@ export function download(name: string, content: string) {
   a.href = URL.createObjectURL(new Blob([content], { type: 'text/plain' }))
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-}
-export function csv(node: HTMLElement, name: string) {
-  const rows = [...node.querySelectorAll('tr')].map((row) =>
-    [...row.cells]
-      .map((c) => {
-        let v = c.innerText.trim()
-        if (/^[=@]|^[+-][^0-9.]/.test(v)) v = "'" + v
-        return '"' + v.replaceAll('"', '""') + '"'
-      })
-      .join(','),
-  )
-  if (rows.length) download(name + '.csv', rows.join('\r\n'))
-  return !!rows.length
 }
 export function Tabs({ items, value, set }: { items: string[]; value: string; set: (s: string) => void }) {
   return (

@@ -73,7 +73,7 @@ export const functions = {
   FX: 'Currency monitor',
   MON: 'Watchlist',
   EQS: 'Equity screener',
-  PORT: 'Portfolio',
+  PORT: 'Broker positions',
   RISK: 'Risk attribution',
   ALLOC: 'Allocation optimizer',
   SCEN: 'Stress testing',
@@ -99,7 +99,7 @@ const aliases: Record<string, Fn> = {
   G: 'GP',
   W: 'WORLD',
   CHART: 'GP',
-  PORTFOLIO: 'PORT',
+  POS: 'PORT',
   YCRV: 'YC',
   TOP: 'NEWS',
   RELAY: 'RLY',
@@ -175,7 +175,8 @@ export type Order = {
   created: number
 }
 export type Book = {
-  snapshot?: boolean
+  snapshot?: boolean // legacy local imports, excluded from active books
+  broker?: boolean
   id: string
   name: string
   cash: number

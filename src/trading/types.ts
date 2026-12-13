@@ -21,9 +21,11 @@ export type Quote = {
 export type Snapshot = {
   account: string
   equity: number
+  cash?: number
+  usdStocks?: boolean
   available: number
   turnover: number
-  positions: { symbol: string; qty: number; cost: number }[]
+  positions: { symbol: string; qty: number; cost: number; mark?: number; value?: number; pnl?: number }[]
   orders: Order[]
   block?: string
 }
