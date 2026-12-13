@@ -1,6 +1,9 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { type Book, type Feed, type Fn } from './model.ts'
+import type { ConnectionState } from './connections.ts'
 export type State = {
+  connections?: ConnectionState
+  secContact?: boolean
   massive?: { configured: boolean; version: number }
   books: Book[]
   halt: boolean
@@ -45,6 +48,9 @@ export const stamp = (t: number) => new Date(t).toISOString().replace('T', ' ').
 export const flags = (f: Fn) =>
   [
     'TRADE',
+    'FMP',
+    'TAPE',
+    'WIRE',
     'RV',
     'CORR',
     'GP',
@@ -78,14 +84,30 @@ export async function api(path: string, x?: any) {
   if (!res.ok) throw Error((await res.json().catch(() => null))?.failure || 'Local service unavailable')
   return res.json()
 }
+export async function dataset(kind: string, s: string, refresh = false) {
+  const bridge = (window as any).webkit?.messageHandlers?.trading
+  if (
+    bridge &&
+    ['massive', 'fmpAnnual', 'fmpQuarterly', 'profile', 'fred', 'alpaca', 'finnhub'].includes(kind)
+  ) {
+    const response = await bridge.postMessage({ kind: 'research', dataset: kind, symbol: s })
+    if (response.error) throw Error(response.error)
+    return response.data
+  }
+  return api('/data?kind=' + kind + '&s=' + encodeURIComponent(s) + (refresh ? '&refresh=1' : ''))
+}
 export function useData(kind: string, s: string, session = 0) {
-  const { epoch } = useDesk()
-  const key = [kind, s, epoch, session].join(':')
+  const { epoch, state } = useDesk()
+  const provider = kind === 'profile' || kind.startsWith('fmp') ? 'fmp' : kind
+  const version = ['filings', 'xbrl'].includes(provider)
+    ? state.secContact
+    : state.connections?.[provider as keyof ConnectionState]?.version
+  const key = [kind, s, epoch, session, version].join(':')
   const [r, set] = useState<any>({})
   useEffect(() => {
     if (!kind) return
     let live = true
-    api('/data?kind=' + kind + '&s=' + encodeURIComponent(s))
+    dataset(kind, s)
       .then((data) => live && set({ key, data }))
       .catch((e) => live && set({ key, error: e.message }))
     return () => {

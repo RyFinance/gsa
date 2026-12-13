@@ -1,8 +1,8 @@
-# Implementation status · v0.3
+# Implementation status · v0.4
 
 ## Operational in this build
 
-New imports default to read-only portfolio snapshots. The order service rejects order creation and matching for them. Pre-existing simulated books are unchanged. The optional Massive US stock intraday adapter is session-only. Authentication and response handling were tested with isolated fixtures. No paid entitlement was used.
+New imports default to read-only portfolio snapshots. The order service rejects order creation and matching for them. Pre-existing simulated books are unchanged. [Data connections](../README.md#data-connections) use the Mac login Keychain. Provider checks cover Massive, FMP, FRED, Finnhub, Alpaca IEX, Treasury, BLS, Bank of Canada, World Bank and CFTC. Live SEC verification requires a user-supplied contact email. SEC annual mapping was tested against fixtures. The Alpaca paper snapshot was checked separately. No orders were submitted to any external provider.
 
 The local terminal, typed commands, native windows, docked panes, persistent layout trees, financial monitor, linked company research, calendars, CSV account creation, USD valuation, limit checks, paper orders and event storage work independently. The desktop uses AppKit, WKWebView, React and TypeScript. Node runs the SQLite writer and data providers. SQLite transactions atomically record portfolio revisions and events. A unique request ID prevents replay. A stale revision, invalid payload or failed transaction cannot commit a second fill.
 
@@ -20,6 +20,6 @@ The simulator buys and sells whole shares, allows imported fractional holdings a
 ## Unsupported or unverified
 
 * No Bloomberg, LSEG or broker data entitlement. No streaming quotes, full global security master, comprehensive calendar, bond analytics, executable option chains, systematic delisting treatment, order books, full-text licensed news or ownership database. FIL needs a declared SEC contact and can be rate limited. Numerical data can be missing, delayed, revised or split-adjusted by providers.
-* The [desktop broker ticket](trading.md) supports manual IBKR and Alpaca order submission and read-only Questrade data. No external broker verification, independent supervised execution daemon, unattended trading, background notifications or stored broker credentials.
+* The [desktop broker ticket](trading.md) supports manual IBKR and Alpaca order submission and read-only Questrade data. Live broker routing and real fills remain unverified. No independent supervised execution daemon, unattended trading, background notifications or stored live broker credentials.
 * No broad mandate language, sector or country enforcement, leverage, shorting, Black–Litterman, HRP, factor optimizer, expected shortfall optimizer, taxes, FX translation, supply-chain graph, verified contagion engine, intraday forecasts, local AI or institutional model governance. No production security review or broker failure test was performed.
 * Tests cover the local surface and simulator. The app is locally signed for this Mac and depends on the installed Node executable. It does not bundle a portable Node runtime, auto-update, encrypt records or provide a tamper-proof audit log. Use the system for research and simulation only.

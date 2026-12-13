@@ -1077,3 +1077,25 @@ header .panel-tools {
   font-size: 1.2em;
   font-weight: 500;
 }
+.seriesGrid {
+  overflow: auto;
+  max-height: 34vh;
+  border-bottom: 1px solid var(--line);
+}
+.seriesGrid .chosen {
+  color: var(--accent);
+  background: var(--hover);
+}
+.seriesGrid button {
+  display: block;
+  max-width: 26em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-align: left;
+  padding-left: 0;
+}
+.seriesGrid th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}

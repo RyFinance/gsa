@@ -1,5 +1,60 @@
 import AppKit
 import WebKit
+import Security
+
+let providers = [("massive","Massive Stocks"),("fmp","Financial Modeling Prep"),("fred","FRED"),("finnhub","Finnhub"),("alpaca","Alpaca Paper"),("sec","SEC contact email")]
+enum DataVault {
+    static func query(_ id:String)->[String:Any]{
+        [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.ryfinance.gsa.market", kSecAttrAccount as String:id]
+    }
+    static func read(_ id:String)->[String]? {
+        guard Bundle.main.bundleIdentifier=="com.ryfinance.gsa" else{return nil}
+        var q=query(id)
+        q[kSecReturnData as String]=true
+        q[kSecMatchLimit as String]=kSecMatchLimitOne
+        var result:CFTypeRef?
+        let status=SecItemCopyMatching(q as CFDictionary,&result)
+        guard status==errSecSuccess,let data=result as? Data else{return nil}
+        return try? JSONDecoder().decode([String].self,from:data)
+    }
+    static func valid(_ id:String,_ values:[String])->Bool {
+        guard providers.contains(where:{$0.0==id}),values.count==(id=="alpaca" ? 2:1),
+              values.allSatisfy({!$0.isEmpty && $0.count<=512 && $0.utf8.allSatisfy({$0>32 && $0<127})}) else{return false}
+        if id=="sec" {return values[0].range(of:"^[^@]+@[^@]+\\.[^@]+$",options:.regularExpression) != nil}
+        if id=="alpaca" {return values[0].hasPrefix("PK")}
+        return true
+    }
+    static func save(_ id:String,_ values:[String],initial:Bool=false)->Bool {
+        guard Bundle.main.bundleIdentifier=="com.ryfinance.gsa" else{return false}
+        let q=query(id)
+        if values.isEmpty && !initial {
+            let status=SecItemDelete(q as CFDictionary)
+            return status==errSecSuccess || status==errSecItemNotFound
+        }
+        guard valid(id,values),let data=try? JSONEncoder().encode(values) else{return false}
+        var item=q
+        item[kSecValueData as String]=data
+        item[kSecAttrLabel as String]="GSA · "+id
+        let status=SecItemAdd(item as CFDictionary,nil)
+        if status==errSecDuplicateItem && !initial {
+            return SecItemUpdate(q as CFDictionary,[kSecValueData as String:data] as CFDictionary)==errSecSuccess
+        }
+        return status==errSecSuccess
+    }
+}
+// Initial setup accepts one JSON record over stdin. Never pass a key as a command argument.
+if CommandLine.arguments.dropFirst().first=="--import-data" {
+    guard let line=readLine(),let items=try? JSONDecoder().decode([String:[String]].self,from:Data(line.utf8)),
+          !items.isEmpty,items.allSatisfy({DataVault.valid($0.key,$0.value)}) else {exit(2)}
+    var ok=true
+    for (id,values) in items {
+        let saved=DataVault.save(id,values,initial:true)
+        print(id,saved ? "saved":"unchanged")
+        if !saved{ok=false}
+    }
+    exit(ok ? 0:1)
+}
+
 
 let root = URL(string:"http://127.0.0.1:8876/")!
 let resources = Bundle.main.resourceURL!
@@ -18,7 +73,13 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let main = NSMenu()
-        main.addItem(withTitle:"Massive API Key…", action:#selector(sessionKey), keyEquivalent:"").target=self
+        let dataMenu=NSMenu()
+        for (id,name) in providers {
+            let item=dataMenu.addItem(withTitle:name+"…",action:#selector(dataKey(_:)),keyEquivalent:"")
+            item.representedObject=id
+            item.target=self
+        }
+        main.addItem(withTitle:"Data Connections",action:nil,keyEquivalent:"").submenu=dataMenu
         main.addItem(NSMenuItem.separator())
         main.addItem(withTitle:"Quit GSA", action:#selector(NSApplication.terminate(_:)), keyEquivalent:"q")
         menu.addItem(withTitle:"GSA", action:nil, keyEquivalent:"").submenu = main
@@ -42,25 +103,39 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
         alert.runModal()
         app.terminate(nil)
     }
-    @objc func sessionKey() {
-        guard ready, service?.isRunning==true else{return}
+    @objc func dataKey(_ item:NSMenuItem) {
+        guard ready,service?.isRunning==true,let id=item.representedObject as? String else{return}
         let alert=NSAlert()
-        alert.messageText="Massive Stocks"
-        alert.informativeText="Session only. Use Intraday → Massive for US stocks. Changing or clearing the key takes effect within ten seconds."
-        let field=NSSecureTextField(frame:NSRect(x:0,y:0,width:330,height:26))
-        field.placeholderString="API key"
-        alert.accessoryView=field
-        alert.window.initialFirstResponder=field
-        alert.addButton(withTitle:"Use for session")
+        alert.messageText=item.title
+        let saved=DataVault.read(id) != nil
+        alert.informativeText=(saved ? "Saved in Keychain. Replace or remove it here. " : "Saved in your Mac login Keychain. ")+(id=="sec" ? "Sent to SEC EDGAR to identify requests." : id=="alpaca" ? "Paper keys only. Disconnect existing broker sessions separately." : "Open DATA to verify access.")
+        let names=id=="alpaca" ? ["Paper key ID","Paper secret"]:[id=="sec" ? "Contact email":"API key"]
+        let box=NSView(frame:NSRect(x:0,y:0,width:350,height:names.count*36))
+        var fields=[NSTextField]()
+        for (i,name) in names.enumerated(){
+            let rect=NSRect(x:0,y:(names.count-i-1)*36,width:350,height:28)
+            let field:NSTextField=id=="sec" ? NSTextField(frame:rect) : NSSecureTextField(frame:rect)
+            field.placeholderString=name
+            box.addSubview(field)
+            fields.append(field)
+        }
+        alert.accessoryView=box
+        alert.window.initialFirstResponder=fields.first
+        alert.addButton(withTitle:"Save")
         alert.addButton(withTitle:"Cancel")
-        alert.addButton(withTitle:"Clear key")
+        if saved {alert.addButton(withTitle:"Remove")}
         let choice=alert.runModal()
-        defer { field.stringValue="" }
-        if choice == .alertSecondButtonReturn {return}
-        let key=choice == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in:.whitespacesAndNewlines) : ""
-        if (choice == .alertFirstButtonReturn && key.isEmpty) || key.contains(where:{$0.isWhitespace}) {NSSound.beep();return}
-        do { try send(["kind":"massive","key":key]) }
-        catch { NSSound.beep() }
+        defer{fields.forEach{$0.stringValue=""}}
+        guard choice == .alertFirstButtonReturn || choice == .alertThirdButtonReturn else{return}
+        let values=choice == .alertThirdButtonReturn ? [] : fields.map{$0.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)}
+        guard DataVault.save(id,values) else {
+            let error=NSAlert()
+            error.messageText="Could not update connection"
+            error.informativeText="Check the fields and Keychain permissions."
+            error.runModal()
+            return
+        }
+        do {try send(["kind":"configure","provider":id,"values":values])} catch {NSSound.beep()}
     }
     func startService(){
         do {
@@ -86,6 +161,9 @@ class Desktop: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelega
             p.environment = ProcessInfo.processInfo.environment.merging(["GSA_PORT":"8876","GSA_NATIVE":"1"]){_,fixed in fixed}
             try p.run()
             service=p
+            for (id,_) in providers {
+                if let values=DataVault.read(id){try send(["kind":"configure","provider":id,"values":values])}
+            }
             check(40)
         } catch { fail(error.localizedDescription) }
     }
@@ -207,10 +285,25 @@ extension Desktop: WKScriptMessageHandlerWithReply {
         guard ready,service?.isRunning==true,message.frameInfo.isMainFrame,
               message.frameInfo.request.url?.absoluteString.hasPrefix(root.absoluteString)==true,
               var body=message.body as? [String:Any],let kind=body["kind"] as? String,
-              ["connect","state","sync","arm","disarm","preview","cancel","stop","resume","disconnect"].contains(kind)
+              ["research","connect","state","sync","arm","disarm","preview","cancel","stop","resume","disconnect"].contains(kind)
         else {replyHandler(nil,"Unavailable");return}
+        if kind=="research"{
+            guard let dataset=body["dataset"] as? String,let symbol=body["symbol"] as? String else{replyHandler(nil,"Invalid request");return}
+            brokerCall(["kind":"research","dataset":dataset,"symbol":symbol],replyHandler)
+            return
+        }
         if kind=="connect" {
             guard let route=body["route"] as? String else{replyHandler(nil,"Select a broker.");return}
+            if route=="Alpaca Paper",let keys=DataVault.read("alpaca") {
+                let alert=NSAlert()
+                alert.messageText="Connect Alpaca Paper using the saved data keys?"
+                alert.informativeText="Starts disarmed. This connection uses the paper endpoint only."
+                alert.addButton(withTitle:"Cancel")
+                alert.addButton(withTitle:"Connect paper account")
+                guard alert.runModal() == .alertSecondButtonReturn else{replyHandler(nil,"Connection canceled.");return}
+                brokerCall(["kind":kind,"route":route,"fields":keys],replyHandler)
+                return
+            }
             let names:[String]
             switch route {
             case "Alpaca Paper","Alpaca Live":names=["API key ID","Secret key"]

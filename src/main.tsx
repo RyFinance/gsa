@@ -36,6 +36,7 @@ import {
   num,
   stamp,
 } from './ui.tsx'
+import { Connections, Dataset } from './datasets.tsx'
 import { Discovery } from './discovery.tsx'
 import { Chart } from './chart.tsx'
 import { Monitor, Sectors, Alerts, Intelligence } from './market.tsx'
@@ -93,22 +94,21 @@ function Content({ fn, s }: { fn: Fn; s: string }) {
   const { feed, errors, run, need, state } = useDesk()
   if (['WORLD', 'MON', 'WEI', 'FX', 'EQS'].includes(fn)) return <Monitor fn={fn} s={s} />
   if (['ECO', 'ERN', 'RV', 'CORR'].includes(fn)) return <Discovery fn={fn} s={s} />
+  if (['BOC', 'BLS', 'WB', 'COT', 'FRED', 'TAPE', 'FMP'].includes(fn)) return <Dataset fn={fn} s={s} />
   if (fn === 'TRADE') return <Trading s={s} />
   if (fn === 'SECT') return <Sectors />
   if (fn === 'GP' || fn === 'GIP') return <Chart s={s} intra={fn === 'GIP'} />
   if (fn === 'ALRT') return <Alerts />
-  if (['FA', 'DES', 'NEWS', 'YC', 'FIL', 'DVD', 'HP'].includes(fn)) return <Intelligence fn={fn} s={s} />
+  if (['FA', 'DES', 'NEWS', 'WIRE', 'YC', 'FIL', 'DVD', 'HP'].includes(fn))
+    return <Intelligence fn={fn} s={s} />
   if (['RLY', 'SHIFT', 'LAB', 'EQ', 'FCST'].includes(fn)) return <Research fn={fn} s={s} />
   if (fn === 'DATA')
     return (
       <>
+        <Connections />
         <div className="note">
           Yahoo Finance · daily bars · UTC timestamps · delay unknown · stale after 96 h or provider failure.
           Price actions refresh individually.
-          <br />
-          Massive Stocks ·{' '}
-          {state.massive?.configured ? 'Session key set, access checked on request' : 'No session key'}. GSA
-          menu → Massive API Key… · GIP → Massive.
         </div>
         <table>
           <thead>
@@ -146,8 +146,8 @@ function Content({ fn, s }: { fn: Fn; s: string }) {
           Type a symbol and a function, e.g. NVDA US Equity GP. Press / or ⌘K to focus, arrows for history and
           completion, Enter to run, Shift+Enter to split. Esc restores expanded panels. Click a quote to link
           panels. Double-click to chart. Drag headers to exchange panes. Click a panel title to replace its
-          function. Lock a link to pin an instrument. Use + to save a new desk. All trading is simulated.
-          Capital is at risk.
+          function. Lock a link to pin an instrument. Use + to save a new desk. TRADE supports live orders
+          with approval. Capital is at risk.
         </div>
         <div className="directory">
           {fnKeys.map((k) => (
@@ -699,7 +699,20 @@ function App() {
             s={s}
             key={
               fn +
-              (['GP', 'NEWS', 'FA', 'DES', 'GIP', 'LAB', 'EQ', 'SHIFT', 'FCST', 'CORR', 'RV'].includes(fn)
+              ([
+                'GP',
+                'NEWS',
+                'WIRE',
+                'FA',
+                'DES',
+                'GIP',
+                'LAB',
+                'EQ',
+                'SHIFT',
+                'FCST',
+                'CORR',
+                'RV',
+              ].includes(fn)
                 ? s
                 : '')
             }

@@ -4,7 +4,7 @@
 
 ## Connection requirements
 
-Open **Execution → Broker** or run **NVDA TRADE** in the Mac app. Connect one account at a time. The native dialog accepts session credentials. They are never saved to disk by GSA. Disconnect to clear the active client. There is no automatic login, credential vault, cross-project sharing or broker endpoint on the browser service.
+Open **Execution → Broker** or run **NVDA TRADE** in the Mac app. Connect one account at a time. The native dialog accepts session credentials. Live broker credentials stay in memory. The optional Alpaca Paper data keys are stored separately in the login Keychain and can be reused for a paper connection after native confirmation. Disconnect to clear the active client. Removing saved keys does not disconnect an existing broker session. There is no automatic login, cross-project sharing or broker endpoint on the browser service.
 
 | Route | What to have locally | Scope |
 |---|---|---|
@@ -32,5 +32,5 @@ Massive is optional chart data. The order service ignores chart prices, forecast
 - Buy capacity uses account buying power and cash with a reserve of at least USD 5 or 0.5% of estimated value. IBKR requires [settled cash and available funds](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/summary). Alpaca deducts reported current-day gross sale proceeds from cash as a conservative estimate. This cannot independently establish full settlement. Broker data can lag and permissions remain subject to the broker.
 - Drawdown is measured from the highest account equity GSA observed that New York day. Deposits, withdrawals and missed observations can affect it. Turnover uses broker-reported executions and estimated order value. Limits are pre-trade checks. They cannot guarantee losses or final valuation. IBKR history depends on TWS settings and session visibility. Truncated Alpaca fills, missing receipts or mismatched positions block new orders.
 - A unique reference is stored before submission. Reconnect to reconcile against broker history after an interruption. GSA never automatically resubmits. A missing receipt can keep the account blocked if history is unavailable. Check the broker directly and preserve the ledger for investigation.
-- Credentials are held in process memory only. The local SQLite ledger contains order details, hashed account identifiers and audit history. Use an appropriately secured Mac user profile. There is no independent security certification, unattended execution or background broker service after quit.
+- Live trading credentials are held in process memory only. The local SQLite ledger contains order details, hashed account identifiers and audit history. Use an appropriately secured Mac user profile. There is no independent security certification, unattended execution or background broker service after quit.
 - Run `npm run check`, `npm test`, `npm run desktop`, `npm run qa:native` and `npm run qa`. The native test runs a temporary copy with an in-memory venue, isolated storage and a test interface. Browser QA uses public market data.

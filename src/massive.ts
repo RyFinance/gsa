@@ -51,7 +51,7 @@ export class Massive {
     return { configured: !!this.key, version: this.version }
   }
   async get(s: string, request = fetch) {
-    if (!this.key) throw Error('Set a session key in GSA → Massive API Key…')
+    if (!this.key) throw Error('Set a session key in GSA → Data Connections → Massive Stocks')
     if (!/^[A-Z][A-Z0-9.]{0,14}$/.test(s)) throw Error('Massive Stocks supports US symbols only')
     const cached = this.cache.get(s)
     if (cached) return cached

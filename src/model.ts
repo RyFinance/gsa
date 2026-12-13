@@ -48,6 +48,14 @@ export const labels: Record<string, string> = {
 export const functions = {
   WORLD: 'World markets',
   ECO: 'Economic calendar',
+  BOC: 'Bank of Canada',
+  BLS: 'US labor and prices',
+  WB: 'World Bank indicators',
+  COT: 'Futures positioning',
+  FRED: 'FRED series',
+  TAPE: 'IEX quotes',
+  WIRE: 'Finnhub news',
+  FMP: 'Company profile',
   ERN: 'Earnings calendar',
   RV: 'Relative valuation',
   CORR: 'Correlation matrix',
@@ -83,7 +91,7 @@ export const functions = {
   EVO: 'Experiment archive',
   HELP: 'Function directory',
   ALRT: 'Price alerts',
-  DATA: 'Data quality',
+  DATA: 'Data connections',
 }
 export type Fn = keyof typeof functions
 const aliases: Record<string, Fn> = {

@@ -125,6 +125,21 @@ try {
   await wait('US Bureau of Labor Statistics')
   await cmd('ERN')
   await wait('Nasdaq calendar estimates')
+  await cmd('DATA')
+  await wait('Check all')
+  await snap('connections')
+  for (const [input, expected] of [
+    ['BOC', 'Bank of Canada · daily'],
+    ['WB', 'World Bank · WDI'],
+    ['BLS', 'CUUR0000SA0'],
+    ['COT', 'CFTC · Legacy'],
+  ]) {
+    await cmd(input)
+    await wait(expected)
+  }
+  await page.getByLabel('Filter series').fill('GOLD')
+  await page.locator('.seriesGrid button').first().click()
+  await snap('positions')
   await cmd('NVDA RV')
   await wait('FCF yield')
   await cmd('CORR')

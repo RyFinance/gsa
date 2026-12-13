@@ -1,3 +1,4 @@
+import { publicData } from './public.ts'
 import { XMLParser } from 'fast-xml-parser'
 import { type Bar, type Quote, valid } from './model.ts'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -7,12 +8,13 @@ async function request(url: string) {
   const sec = url.includes('.sec.gov/')
   const contact = process.env.GSA_SEC_CONTACT
   if (sec && !contact)
-    throw Error('Set GSA_SEC_CONTACT to your contact email for EDGAR. Public search is linked below.')
+    throw Error('Set SEC contact in GSA → Data Connections. Public search is linked below.')
   const delay = Math.max(0, next - Date.now())
   next = Date.now() + delay + 230
   await pause(delay)
   const attempt = () =>
     fetch(url, {
+      redirect: sec ? 'error' : 'follow',
       headers: sec ? { 'User-Agent': 'RyFinance GSA ' + contact } : {},
       signal: AbortSignal.timeout(url.includes('nasdaq.com') ? 16000 : 8500),
     })
@@ -160,36 +162,87 @@ async function curve() {
       ),
     }))
     .sort((a, b) => b.date.localeCompare(a.date))
+  if (!rows.length) throw Error('No Treasury observations available.')
   return { rows, source: 'US Treasury' }
 }
 let directory: Promise<any> | undefined
-async function filings(s: string) {
+async function cikFor(s: string) {
+  if (/^\d{1,10}$/.test(s)) return Number(s)
   directory ??= json('https://www.sec.gov/files/company_tickers_exchange.json').catch((e) => {
     directory = undefined
     throw e
   })
   const cik = (await directory).data.find((x: any) => x[2] === s)?.[0]
   if (!cik) throw Error('No SEC mapping')
+  return Number(cik)
+}
+export function annualFacts(data: any) {
+  const tags: Record<string, string[]> = {
+    TotalRevenue: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'],
+    GrossProfit: ['GrossProfit'],
+    OperatingIncome: ['OperatingIncomeLoss'],
+    NetIncome: ['NetIncomeLoss'],
+    DilutedEPS: ['EarningsPerShareDiluted'],
+    OperatingCashFlow: ['NetCashProvidedByUsedInOperatingActivities'],
+    CapitalExpenditure: ['PaymentsToAcquirePropertyPlantAndEquipment'],
+    TotalAssets: ['Assets'],
+    CashAndCashEquivalents: ['CashAndCashEquivalentsAtCarryingValue'],
+    StockholdersEquity: ['StockholdersEquity'],
+  }
+  const rows: Record<string, Record<string, number>> = {},
+    revisions = new Map<string, string>()
+  const gaap = data.facts?.['us-gaap']
+  for (const [label, names] of Object.entries(tags)) {
+    const instant = ['TotalAssets', 'CashAndCashEquivalents', 'StockholdersEquity'].includes(label)
+    for (const name of names) {
+      for (const fact of gaap?.[name]?.units?.[label === 'DilutedEPS' ? 'USD/shares' : 'USD'] || []) {
+        const days = (Date.parse(fact.end) - Date.parse(fact.start)) / 86400000
+        if (
+          !['10-K', '10-K/A'].includes(fact.form) ||
+          fact.fp !== 'FY' ||
+          !Number.isFinite(fact.val) ||
+          !/^\d{4}-\d\d-\d\d$/.test(fact.end)
+        )
+          continue
+        if (instant ? !!fact.start : !(days >= 350 && days <= 378)) continue
+        const key = fact.end + label
+        if ((revisions.get(key) || '') >= fact.filed) continue
+        revisions.set(key, fact.filed)
+        ;(rows[fact.end] ??= {})[label] = label === 'CapitalExpenditure' ? -fact.val : fact.val
+      }
+    }
+  }
+  const dates = Object.keys(rows)
+    .filter((k) => rows[k].NetIncome != null || rows[k].TotalRevenue != null)
+    .sort()
+    .reverse()
+    .slice(0, 8)
+  if (!dates.length) throw Error('No comparable annual US GAAP company facts.')
+  return {
+    source: 'SEC EDGAR · annual XBRL · latest filings',
+    units: 'USD',
+    rows: Object.fromEntries(dates.map((k) => [k, rows[k]])),
+  }
+}
+async function submissions(cik: number) {
   const a = await json('https://data.sec.gov/submissions/CIK' + String(cik).padStart(10, '0') + '.json')
   const x = a.filings.recent
   return {
     source: 'SEC EDGAR',
     name: a.name,
     sic: a.sicDescription,
-    rows: x.form
-      .slice(0, 150)
-      .map((form: string, i: number) => ({
-        form,
-        date: x.filingDate[i],
-        report: x.reportDate[i],
-        url:
-          'https://www.sec.gov/Archives/edgar/data/' +
-          cik +
-          '/' +
-          x.accessionNumber[i].replaceAll('-', '') +
-          '/' +
-          x.primaryDocument[i],
-      })),
+    rows: x.form.slice(0, 1000).map((form: string, i: number) => ({
+      form,
+      date: x.filingDate[i],
+      report: x.reportDate[i],
+      url:
+        'https://www.sec.gov/Archives/edgar/data/' +
+        cik +
+        '/' +
+        x.accessionNumber[i].replaceAll('-', '') +
+        '/' +
+        x.primaryDocument[i],
+    })),
   }
 }
 export async function provide(kind: string, s: string): Promise<any> {
@@ -232,8 +285,21 @@ export async function provide(kind: string, s: string): Promise<any> {
     case 'annual':
     case 'quarterly':
       return statements(key, kind)
+    case 'boc':
+    case 'bls':
+    case 'cot':
+    case 'wb':
+      return publicData(kind, s, json)
     case 'filings':
-      return filings(s)
+      return submissions(await cikFor(s))
+    case 'xbrl': {
+      const cik = await cikFor(s)
+      return annualFacts(
+        await json(
+          'https://data.sec.gov/api/xbrl/companyfacts/CIK' + String(cik).padStart(10, '0') + '.json',
+        ),
+      )
+    }
     case 'earnings': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw Error('Select a date')
       const value = await json('https://api.nasdaq.com/api/calendar/earnings?date=' + s)

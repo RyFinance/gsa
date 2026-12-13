@@ -283,35 +283,77 @@ export function Intelligence({ s, fn }: { s: string; fn: Fn }) {
   const { feed, errors, star, watch, run } = useDesk(),
     q = feed[s]
   const [freq, set] = useState('Annual')
+  const { state } = useDesk()
+  const [financialSource, chooseSource] = useState(state.connections?.fmp.configured ? 'FMP' : 'Yahoo')
+  const [form, filter] = useState('')
+  const [date, choose] = useState('')
+  const sourceToggle =
+    fn === 'FA' ? (
+      <div className="tools">
+        {financialSource === 'SEC' ? (
+          <span>Annual</span>
+        ) : (
+          <Tabs items={['Annual', 'Quarterly']} value={freq} set={set} />
+        )}
+        <select
+          aria-label="Statement source"
+          value={financialSource}
+          onChange={(e) => chooseSource(e.target.value)}
+        >
+          <option>Yahoo</option>
+          <option>FMP</option>
+          <option value="SEC">SEC XBRL</option>
+        </select>
+        <Nav items={['FMP', 'FIL']} s={s} />
+      </div>
+    ) : null
   const kind =
     fn === 'FA'
-      ? freq.toLowerCase()
-      : fn === 'FIL'
-        ? 'filings'
-        : fn === 'YC'
-          ? 'curve'
-          : ['NEWS', 'DES'].includes(fn)
-            ? 'search'
-            : ''
+      ? financialSource === 'SEC'
+        ? 'xbrl'
+        : financialSource === 'FMP'
+          ? 'fmp' + freq
+          : freq.toLowerCase()
+      : fn === 'WIRE'
+        ? 'finnhub'
+        : fn === 'FIL'
+          ? 'filings'
+          : fn === 'YC'
+            ? 'curve'
+            : ['NEWS', 'DES'].includes(fn)
+              ? 'search'
+              : ''
   const { data: d, error } = useData(kind, fn === 'YC' ? 'US' : s)
   if (kind && !d)
     return (
-      <Empty>
-        {error || 'Retrieving ' + kind + '…'}{' '}
-        {fn === 'FIL' && (
-          <a
-            target="_blank"
-            rel="noreferrer"
-            href={'https://www.sec.gov/edgar/search/#/q=' + encodeURIComponent(s)}
-          >
-            Open EDGAR ↗
-          </a>
-        )}
-      </Empty>
+      <>
+        {sourceToggle}
+        <Empty>
+          {error || 'Retrieving ' + kind + '…'}{' '}
+          {fn === 'FIL' && (
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={'https://www.sec.gov/edgar/search/#/q=' + encodeURIComponent(s)}
+            >
+              Open EDGAR ↗
+            </a>
+          )}
+        </Empty>
+      </>
     )
-  if (fn === 'NEWS')
+  if (fn === 'NEWS' || fn === 'WIRE')
     return (
       <>
+        {state.connections?.finnhub.configured && (
+          <div className="tools">
+            <Tabs
+              items={['Yahoo', 'Finnhub']}
+              value={fn === 'WIRE' ? 'Finnhub' : 'Yahoo'}
+              set={(v) => run(s + (v === 'Yahoo' ? ' NEWS' : ' WIRE'))}
+            />
+          </div>
+        )}
         <div className="news">
           {!d.news.length && <Empty>No headlines returned.</Empty>}
           {d.news.map((n: any) => (
@@ -329,14 +371,28 @@ export function Intelligence({ s, fn }: { s: string; fn: Fn }) {
       </>
     )
   if (fn === 'YC') {
-    const a = d.rows[0],
-      b = d.rows[1],
+    const period = Math.max(
+      0,
+      d.rows.findIndex((r: any) => r.date === date),
+    )
+    const a = d.rows[period],
+      b = d.rows[period + 1],
       keys = Object.keys(a).slice(1)
     return (
       <>
-        <div className="strip">Treasury par yields · {a.date} · %</div>
+        <div className="tools">
+          Treasury par yields · %{' '}
+          <select aria-label="Yield date" value={a.date} onChange={(e) => choose(e.target.value)}>
+            {d.rows.map((r: any) => (
+              <option key={r.date} value={r.date}>
+                {r.date}
+              </option>
+            ))}
+          </select>{' '}
+          10Y − 2Y {signed((a.BC_10YEAR - a.BC_2YEAR) * 100, 0)} bp
+        </div>
         <div className="curve">
-          <Spark values={keys.map((k) => a[k])} color="#ffa83e" w={450} h={88} />
+          <Spark values={keys.map((k) => a[k])} color="#92b5ff" w={450} h={88} />
         </div>
         <table>
           <thead>
@@ -355,7 +411,7 @@ export function Intelligence({ s, fn }: { s: string; fn: Fn }) {
                 <td>{num(a[k])}</td>
                 <td>{num(b?.[k])}</td>
                 <td>{signed((a[k] - b?.[k]) * 100, 0)}</td>
-                <td>{signed((a[k] - d.rows[20]?.[k]) * 100, 0)}</td>
+                <td>{signed((a[k] - d.rows[period + 20]?.[k]) * 100, 0)}</td>
               </tr>
             ))}
           </tbody>
@@ -364,11 +420,23 @@ export function Intelligence({ s, fn }: { s: string; fn: Fn }) {
       </>
     )
   }
-  if (fn === 'FIL')
+  if (fn === 'FIL') {
+    const forms = d.rows.filter((r: any) =>
+      form === 'insider' ? /^[345](\/A)?$/.test(r.form) : r.form.startsWith(form),
+    )
     return (
       <>
         <div className="strip">
           {d.name} · {d.sic}
+          <span className="spacer" />
+          <select aria-label="Filing form" value={form} onChange={(e) => filter(e.target.value)}>
+            <option value="">All forms</option>
+            <option value="insider">Insider · 3 / 4 / 5</option>
+            <option value="13F">13F</option>
+            <option value="10-K">10-K</option>
+            <option value="10-Q">10-Q</option>
+            <option value="8-K">8-K</option>
+          </select>
         </div>
         <table>
           <thead>
@@ -379,7 +447,14 @@ export function Intelligence({ s, fn }: { s: string; fn: Fn }) {
             </tr>
           </thead>
           <tbody>
-            {d.rows.map((v: any, i: number) => (
+            {!forms.length && (
+              <tr>
+                <td colSpan={3}>
+                  No matching recent forms. For 13F enter the filing manager’s CIK with FIL.
+                </td>
+              </tr>
+            )}
+            {forms.map((v: any, i: number) => (
               <tr key={i}>
                 <td>
                   <a target="_blank" href={v.url} rel="noreferrer">
@@ -395,6 +470,7 @@ export function Intelligence({ s, fn }: { s: string; fn: Fn }) {
         <Source d={d} />
       </>
     )
+  }
   if (fn === 'FA') {
     const dates = Object.keys(d.rows).sort().reverse(),
       keys = Array.from(new Set<string>(dates.flatMap((k) => Object.keys(d.rows[k])))).sort(
@@ -408,8 +484,8 @@ export function Intelligence({ s, fn }: { s: string; fn: Fn }) {
     }
     return (
       <>
+        {sourceToggle}
         <div className="tools">
-          <Tabs items={['Annual', 'Quarterly']} value={freq} set={set} />
           <small>{d.units} MM · shares MM · EPS units</small>
         </div>
         <table>

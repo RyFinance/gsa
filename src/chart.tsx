@@ -13,7 +13,7 @@ import { type Quote, change, last, stale, valid } from './model.ts'
 import { useData, useDesk, Empty, num, pct, signed, tone, compact, stamp, Tabs } from './ui.tsx'
 export function Chart({ s, intra }: { s: string; intra: boolean }) {
   const { feed, need, errors, watch, star, state, b } = useDesk()
-  const [provider, choose] = useState('intra')
+  const [provider, choose] = useState(state.massive?.configured ? 'massive' : 'intra')
   const isMassive = intra && provider === 'massive'
   const { data, error } = useData(
     intra && (!isMassive || state.massive?.configured) ? provider : '',
@@ -154,7 +154,7 @@ export function Chart({ s, intra }: { s: string; intra: boolean }) {
         {intra && <div className="tools">{selector}</div>}
         <Empty>
           {isMassive && !state.massive?.configured
-            ? 'Set a session key in GSA → Massive API Key…'
+            ? 'Set a session key in GSA → Data Connections → Massive Stocks'
             : error || (!intra && errors[s])}
         </Empty>
       </>
