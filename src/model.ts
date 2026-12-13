@@ -1,0 +1,211 @@
+export const groups: Record<string, string> = {
+  Americas: '^GSPC ^IXIC ^DJI ^RUT ^GSPTSE ^VIX',
+  'Europe / Asia': '^FTSE ^GDAXI ^N225 ^HSI ^STOXX50E',
+  'Rates & FX': '^TNX ^IRX EURUSD=X CAD=X JPY=X GBPUSD=X',
+  Commodities: 'GC=F CL=F SI=F NG=F HG=F',
+  Digital: 'BTC-USD ETH-USD',
+  Equities: 'NVDA AAPL MSFT AMZN GOOGL META TSLA AVGO AMD JPM NFLX XOM',
+  Funds: 'SPY QQQ IWM TLT GLD EFA HYG',
+  Sectors: 'XLK XLF XLE XLV XLC XLY XLP XLU XLI XLB XLRE',
+}
+export const labels: Record<string, string> = {
+  '^GSPC': 'S&P 500',
+  '^IXIC': 'Nasdaq Composite',
+  '^DJI': 'Dow Jones',
+  '^RUT': 'Russell 2000',
+  '^GSPTSE': 'S&P/TSX',
+  '^VIX': 'CBOE VIX',
+  '^FTSE': 'FTSE 100',
+  '^GDAXI': 'DAX',
+  '^N225': 'Nikkei 225',
+  '^HSI': 'Hang Seng',
+  '^STOXX50E': 'Euro Stoxx 50',
+  '^TNX': 'US 10Y yield',
+  '^IRX': 'US 13W bill',
+  'EURUSD=X': 'EUR / USD',
+  'CAD=X': 'USD / CAD',
+  'JPY=X': 'USD / JPY',
+  'GBPUSD=X': 'GBP / USD',
+  'GC=F': 'Gold',
+  'SI=F': 'Silver',
+  'CL=F': 'WTI crude',
+  'NG=F': 'Natural gas',
+  'HG=F': 'Copper',
+  'BTC-USD': 'Bitcoin',
+  'ETH-USD': 'Ethereum',
+  XLK: 'Technology',
+  XLF: 'Financials',
+  XLE: 'Energy',
+  XLV: 'Health care',
+  XLC: 'Communication',
+  XLY: 'Discretionary',
+  XLP: 'Staples',
+  XLU: 'Utilities',
+  XLI: 'Industrials',
+  XLB: 'Materials',
+  XLRE: 'Real estate',
+}
+export const functions = {
+  WORLD: 'World markets',
+  ECO: 'Economic calendar',
+  ERN: 'Earnings calendar',
+  RV: 'Relative valuation',
+  CORR: 'Correlation matrix',
+  GP: 'Price chart',
+  GIP: 'Intraday chart',
+  HP: 'Historical prices',
+  DES: 'Security description',
+  FA: 'Financial analysis',
+  DVD: 'Corporate actions',
+  FIL: 'SEC filings',
+  NEWS: 'Security news',
+  SECT: 'Sector performance',
+  YC: 'US yield curve',
+  WEI: 'World equity indices',
+  FX: 'Currency monitor',
+  MON: 'Watchlist',
+  EQS: 'Equity screener',
+  PORT: 'Portfolio',
+  RISK: 'Risk attribution',
+  ALLOC: 'Allocation optimizer',
+  SCEN: 'Stress testing',
+  MDT: 'Investment mandate',
+  ORD: 'Order blotter',
+  EXEC: 'Paper execution',
+  AUD: 'Audit trail',
+  RLY: 'Relay · lead / lag',
+  EQ: 'Equilibrium',
+  FCST: 'Foresight',
+  SHIFT: 'Overnight study',
+  DNA: 'Factor exposures',
+  LAB: 'Research lab',
+  EVO: 'Experiment archive',
+  HELP: 'Function directory',
+  ALRT: 'Price alerts',
+  DATA: 'Data quality',
+}
+export type Fn = keyof typeof functions
+const aliases: Record<string, Fn> = {
+  CN: 'NEWS',
+  G: 'GP',
+  W: 'WORLD',
+  CHART: 'GP',
+  PORTFOLIO: 'PORT',
+  TRADE: 'ORD',
+  YCRV: 'YC',
+  TOP: 'NEWS',
+  RELAY: 'RLY',
+  OMS: 'ORD',
+  CONTAGION: 'DNA',
+}
+export const valid = (s: string) => typeof s === 'string' && /^[A-Z0-9^][A-Z0-9.=-]{0,20}$/.test(s)
+export function command(input: string, current: string) {
+  const p = input.trim().toUpperCase().replace(/<GO>$/, '').trim().split(/\s+/)
+  const last = p.at(-1)!
+  const fn = Object.hasOwn(functions, last) ? (last as Fn) : aliases[last]
+  if (fn) p.pop()
+  if (p.at(-1) === 'EQUITY') p.pop()
+  if (p.length === 2 && p[1] === 'US') p.pop()
+  if (p.length > 1 || (!fn && !p.length) || !valid(p[0] ?? current))
+    throw Error('Use SYMBOL FUNCTION, e.g. NVDA GP')
+  return { symbol: p[0] ?? current, fn: fn ?? ('GP' as Fn) }
+}
+export type Bar = {
+  date: string
+  t: number
+  o: number
+  h: number
+  l: number
+  c: number
+  v: number | null
+  a: number | null
+}
+export type Quote = {
+  symbol: string
+  name: string
+  exchange: string
+  currency: string
+  zone: string
+  kind: string
+  asof: number
+  source: string
+  bars: Bar[]
+  actions: { date: string; type: string; value: string }[]
+  fetched: number
+  error?: string
+  partial?: boolean
+}
+export type Feed = Record<string, Quote | undefined>
+export const last = (q?: Quote) => q?.bars.at(-1)?.c
+export const change = (q?: Quote, n = 1) =>
+  q && q.bars.length > n ? last(q)! / q.bars.at(-1 - n)!.c - 1 : undefined
+export type Position = { symbol: string; qty: number; cost: number }
+export const defaults = {
+  cashFloor: 5,
+  maxWeight: 40,
+  maxOrder: 10000,
+  turnover: 25,
+  fee: 1,
+  spread: 4,
+  slippage: 3,
+  clip: 100,
+  threshold: 10,
+  volTarget: 15,
+  restricted: '',
+  benchmark: 'SPY',
+}
+export type Rules = typeof defaults
+export type Order = {
+  id: string
+  symbol: string
+  side: 'BUY' | 'SELL'
+  qty: number
+  limit: number | null
+  filled: number
+  status: 'OPEN' | 'PARTIAL' | 'CANCELED' | 'FILLED' | 'REJECTED'
+  reason: string
+  created: number
+}
+export type Book = {
+  id: string
+  name: string
+  cash: number
+  realized: number
+  positions: Position[]
+  orders: Order[]
+  rules: Rules
+  version: number
+  day: string
+  traded: number
+  rev: number
+}
+export const fresh = (name = 'Paper USD', cash = 100000): Book => ({
+  id: crypto.randomUUID(),
+  name,
+  cash,
+  realized: 0,
+  positions: [],
+  orders: [],
+  rules: { ...defaults },
+  version: 1,
+  day: '',
+  traded: 0,
+  rev: 0,
+})
+export const openOrder = (o: Order) => ['PARTIAL', 'OPEN'].includes(o.status)
+export function valuation(b: Book, feed: Feed) {
+  const rows = b.positions.map((p) => {
+    const q = feed[p.symbol],
+      px = q?.currency === 'USD' && ['EQUITY', 'ETF'].includes(q.kind) && last(q)! > 0 ? last(q) : undefined
+    return {
+      ...p,
+      px,
+      value: px == null ? undefined : p.qty * px,
+      pnl: px == null ? undefined : p.qty * (px - p.cost),
+    }
+  })
+  const nav = rows.some((p) => p.value == null) ? undefined : rows.reduce((s, p) => s + p.value!, b.cash)
+  return { rows, nav }
+}
+export const stale = (q?: Quote, now = Date.now()) =>
+  !q || !!q.error || !(q.asof <= now + 60000 && q.asof > now - 96 * 3600000)

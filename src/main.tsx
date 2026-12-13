@@ -1,0 +1,828 @@
+import React, { useState, useEffect, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Bell,
+  Plus,
+  Columns2,
+  Rows2,
+  Maximize2,
+  Minimize2,
+  ExternalLink,
+  Download,
+  Link2,
+  Unlink,
+  X,
+  RefreshCw,
+  Command,
+  ChevronRight,
+  CircleHelp,
+  GripVertical,
+  Settings2,
+  OctagonPause,
+} from 'lucide-react'
+import { risk, allocate } from './quant.ts'
+import {
+  type Fn,
+  type Feed,
+  valuation,
+  command,
+  functions,
+  groups,
+  stale,
+  last,
+  valid,
+  change,
+} from './model.ts'
+import {
+  Desk,
+  type Context,
+  type State,
+  type Alert,
+  api,
+  useSaved,
+  useDesk,
+  flags,
+  csv,
+  Empty,
+  num,
+  pct,
+  tone,
+  stamp,
+} from './ui.tsx'
+import { Discovery } from './discovery.tsx'
+import { Chart } from './chart.tsx'
+import { Monitor, Sectors, Alerts, Intelligence } from './market.tsx'
+import { Portfolio } from './portfolio.tsx'
+import { Research } from './research.tsx'
+type Leaf = { id: string; fn: Fn; locked?: string }
+type Tree = Leaf | { id: string; dir: 'x' | 'y'; ratio: number; a: Tree; b: Tree }
+type Workspace = { name: string; symbol: string; tree: Tree }
+const uid = () => crypto.randomUUID()
+const pane = (fn: Fn): Leaf => ({ id: uid(), fn })
+const split = (dir: 'x' | 'y', ratio: number, a: Tree, b: Tree): Tree => ({ dir, ratio, a, b, id: uid() })
+const x = (r: number, a: Tree, b: Tree) => split('x', r, a, b),
+  y = (r: number, a: Tree, b: Tree) => split('y', r, a, b)
+const initial = (): Workspace[] => [
+  {
+    name: 'Markets',
+    symbol: 'NVDA',
+    tree: x(35, pane('WORLD'), y(59, pane('GP'), x(63, pane('NEWS'), pane('SECT')))),
+  },
+  {
+    name: 'Portfolio',
+    symbol: 'SPY',
+    tree: y(49, x(57, pane('PORT'), pane('RISK')), x(57, pane('ALLOC'), pane('SCEN'))),
+  },
+  {
+    name: 'Research',
+    symbol: 'NVDA',
+    tree: x(37, y(53, pane('DES'), pane('NEWS')), y(51, pane('GP'), pane('FA'))),
+  },
+  {
+    name: 'Execution',
+    symbol: 'NVDA',
+    tree: x(62, y(43, pane('PORT'), pane('ORD')), y(59, pane('MDT'), pane('EXEC'))),
+  },
+]
+function leaves(t: Tree): Leaf[] {
+  return 'fn' in t ? [t] : [...leaves(t.a), ...leaves(t.b)]
+}
+function mod(t: Tree, id: string, fn: (t: Tree) => Tree | null): Tree | null {
+  if (t.id === id) return fn(t)
+  if ('fn' in t) return t
+  const a = mod(t.a, id, fn),
+    b = mod(t.b, id, fn)
+  return a && b ? { ...t, a, b } : a || b
+}
+const query = new URLSearchParams(location.search)
+const single = query.get('fn') as Fn
+const isolated = Object.hasOwn(functions, single)
+const fnKeys = Object.keys(functions) as Fn[]
+const starter = isolated
+  ? [{ name: 'Window', symbol: query.get('s') || 'NVDA', tree: pane(single) }]
+  : initial()
+function Content({ fn, s }: { fn: Fn; s: string }) {
+  const { feed, errors, run, need } = useDesk()
+  if (['WORLD', 'MON', 'WEI', 'FX', 'EQS'].includes(fn)) return <Monitor fn={fn} s={s} />
+  if (['ECO', 'ERN', 'RV', 'CORR'].includes(fn)) return <Discovery fn={fn} s={s} />
+  if (fn === 'SECT') return <Sectors />
+  if (fn === 'GP' || fn === 'GIP') return <Chart s={s} intra={fn === 'GIP'} />
+  if (fn === 'ALRT') return <Alerts />
+  if (['FA', 'DES', 'NEWS', 'YC', 'FIL', 'DVD', 'HP'].includes(fn)) return <Intelligence fn={fn} s={s} />
+  if (['RLY', 'SHIFT', 'LAB', 'EQ', 'FCST'].includes(fn)) return <Research fn={fn} s={s} />
+  if (fn === 'DATA')
+    return (
+      <>
+        <div className="note">
+          Yahoo Finance · daily bars · UTC timestamps · delay unknown · stale after 96 h or provider failure.
+          Price actions refresh individually.
+        </div>
+        <table>
+          <thead>
+            <tr>
+              {['Symbol', 'Venue', 'CCY', 'Observation', 'Retrieved', 'Status', ''].map((k) => (
+                <th key={k}>{k}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[...new Set([...Object.keys(errors), ...Object.keys(feed)])].sort().map((k) => {
+              const q = feed[k]
+              return (
+                <tr key={k}>
+                  <td>{k}</td>
+                  <td>{q?.exchange}</td>
+                  <td>{q?.currency}</td>
+                  <td>{q && stamp(q.asof)}</td>
+                  <td>{q && stamp(q.fetched)}</td>
+                  <td>{errors[k] || q?.error || (stale(q) ? 'STALE' : q?.partial ? 'PARTIAL' : 'DAILY')}</td>
+                  <td>
+                    <button onClick={() => need(k, true)}>Refresh</button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </>
+    )
+  if (fn === 'HELP')
+    return (
+      <>
+        <div className="note">
+          Type a symbol and a function, e.g. NVDA US Equity GP. Press / or ⌘K to focus, arrows for history and
+          completion, Enter to run, Shift+Enter to split. Esc restores expanded panels. Click a quote to link
+          panels. Double-click to chart. Drag headers to exchange panes. Click a panel code to replace its
+          function. Lock a link to pin an instrument. Use + to save a new desk. All trading is simulated.
+          Capital is at risk.
+        </div>
+        <div className="directory">
+          {fnKeys.map((k) => (
+            <button key={k} onClick={() => run(k)}>
+              <b>{k}</b>
+              {functions[k]}
+            </button>
+          ))}
+        </div>
+        <div className="note">
+          Aliases CN → NEWS · G → GP · TRADE → ORD · YCRV → YC. Data may be delayed or incomplete. No
+          brokerage connectivity. TradingView Lightweight Charts™ v5.4.0 Copyright © 2026 TradingView, Inc.{' '}
+          <a target="_blank" rel="noreferrer" href="https://www.tradingview.com/">
+            TradingView ↗
+          </a>
+        </div>
+      </>
+    )
+  return <Portfolio s={s} fn={fn} />
+}
+function Clock() {
+  const [now, set] = useState(new Date())
+  useEffect(() => {
+    const i = setInterval(() => set(new Date()), 1000)
+    return () => clearInterval(i)
+  }, [])
+  return (
+    <div className="clock">
+      {[
+        ['NY', 'America/New_York'],
+        ['LON', 'Europe/London'],
+        ['TYO', 'Asia/Tokyo'],
+      ].map(([k, zone]) => (
+        <span key={k}>
+          {k} <b>{now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: zone })}</b>
+        </span>
+      ))}
+    </div>
+  )
+}
+function CommandBar({ s, history }: { s: string; history: string[] }) {
+  const { run, feed, toast } = useDesk()
+  const input = useRef<HTMLInputElement>(null)
+  const [v, set] = useState(''),
+    [focus, show] = useState(false),
+    [index, choose] = useState(-1)
+  const words = v.trim().toUpperCase().split(/\s+/),
+    word = words.at(-1)!,
+    prefix = words.slice(0, -1).join(' ')
+  const [matches, suggest] = useState<any[]>([])
+  useEffect(() => {
+    suggest([])
+    if (!focus || v.length < 2 || !valid(v) || Object.hasOwn(functions, v)) return
+    let ok = true
+    const t = setTimeout(
+      () =>
+        api('/data?kind=search&s=' + encodeURIComponent(v))
+          .then((d) => {
+            if (ok) suggest(d.matches.slice(0, 5))
+          })
+          .catch(() => {}),
+      350,
+    )
+    return () => {
+      ok = false
+      clearTimeout(t)
+    }
+  }, [v, focus])
+  const list = [
+    ...new Set([
+      ...history.filter((h) => h.startsWith(v.toUpperCase())),
+      ...matches.map((m) => m.symbol + ' GP'),
+      ...fnKeys
+        .filter((k) => k.startsWith(word) || functions[k].toUpperCase().includes(word))
+        .map((k) => (prefix + ' ' + k).trim()),
+      ...Object.keys(feed)
+        .filter((k) => k.startsWith(word) || feed[k]?.name.toUpperCase().includes(word))
+        .map((k) => k + ' GP'),
+    ]),
+  ].slice(0, 9)
+  function go(x: string, newTab = false) {
+    try {
+      command(x, s)
+      run(x, newTab)
+      input.current?.blur()
+      set('')
+      choose(-1)
+    } catch (e: any) {
+      toast(e.message)
+    }
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        ((e.metaKey || e.ctrlKey) && e.key === 'k') ||
+        (e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName))
+      ) {
+        e.preventDefault()
+        input.current?.focus()
+        input.current?.select()
+      }
+      if (e.key === 'Escape') input.current?.blur()
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [])
+  return (
+    <div className="command">
+      <div className="bar">
+        <ChevronRight size={18} />
+        <input
+          autoComplete="off"
+          autoCapitalize="characters"
+          aria-label="Command"
+          ref={input}
+          value={v}
+          placeholder={'Enter command or security   /   ' + s + ' FA'}
+          onFocus={() => show(true)}
+          onBlur={() => show(false)}
+          onChange={(e) => {
+            set(e.target.value.toUpperCase())
+            choose(-1)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              go(index >= 0 && list[index] ? list[index] : v || s, e.shiftKey)
+            }
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault()
+              choose(
+                (index < 0
+                  ? e.key === 'ArrowUp'
+                    ? list.length - 1
+                    : 0
+                  : index + (e.key === 'ArrowUp' ? -1 : 1) + list.length) % list.length,
+              )
+            }
+          }}
+        />
+        <kbd>
+          <Command size={11} /> K
+        </kbd>
+        <button onMouseDown={(e) => e.preventDefault()} onClick={() => go(v || s)}>
+          GO
+        </button>
+        {focus && (
+          <div className="suggest">
+            {list.map((k, i) => (
+              <button
+                key={k}
+                className={i === index ? 'chosen' : ''}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  go(k, e.shiftKey)
+                }}
+              >
+                {k}
+                <span>
+                  {matches.find((m) => m.symbol + ' GP' === k)?.shortname ||
+                    functions[k.split(' ').at(-1) as Fn] ||
+                    'Chart'}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="quick">
+        {(
+          ['WORLD', 'GP', 'DES', 'FA', 'NEWS', 'ECO', 'PORT', 'RISK', 'ALLOC', 'ORD', 'LAB', 'HELP'] as Fn[]
+        ).map((k) => (
+          <button key={k} title={functions[k]} onClick={(e) => run(k, e.shiftKey)}>
+            {k}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+function App() {
+  const key = isolated ? 'window.' + uidWindow : 'main'
+  const [workspaces, save] = useSaved(key + '.desks', starter),
+    [idx, goTo] = useSaved(key + '.tab', 0)
+  const [history, remember] = useSaved<string[]>('history', []),
+    [font, scale] = useSaved('font', 12),
+    [dense, density] = useSaved('dense', false)
+  const [watch, watchSet] = useSaved<string[]>('watch', ['NVDA', 'AAPL', 'MSFT', 'AMZN', 'SPY', 'QQQ']),
+    [alerts, setAlerts] = useSaved<Alert[]>('alerts', [])
+  const [account, selectBook] = useSaved(key + '.account', query.get('account') || '')
+  const [state, sync] = useState<State>(),
+    [online, connect] = useState(false)
+  const [feed, update] = useState<Feed>({}),
+    [errors, fail] = useState<Record<string, string>>({}),
+    [epoch, refresh] = useState(0)
+  const requested = useRef(new Set<string>()),
+    running = useRef(new Set<string>())
+  const [msg, notify] = useState(''),
+    [settings, config] = useState(false),
+    [newDesk, create] = useState(false)
+  const [zoom, expand] = useState(''),
+    [active, focus] = useState('')
+  const desk = workspaces[idx] || workspaces[0],
+    nodes = leaves(desk.tree),
+    symbol = desk.symbol
+  const b = state?.books.find((a) => a.id === account) ?? state?.books[0]
+  function toast(x: string) {
+    notify(x)
+  }
+  useEffect(() => {
+    if (msg) {
+      const t = setTimeout(() => notify(''), 5200)
+      return () => clearTimeout(t)
+    }
+  }, [msg])
+  async function status() {
+    try {
+      sync(await api('/state'))
+      connect(true)
+    } catch {
+      connect(false)
+    }
+  }
+  useEffect(() => {
+    status()
+    const timer = setInterval(status, 10000)
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        expand('')
+        config(false)
+        create(false)
+        notify('')
+      }
+    }
+    window.addEventListener('keydown', esc)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [])
+  const act: Context['act'] = async (input) => {
+    try {
+      const id = uid(),
+        data: State = await api('/act', { ...input, book: b!.id, rev: b!.rev, id })
+      sync(data)
+      connect(true)
+      const log = data.events.find((e) => e.id === id)
+      if (input.kind === 'import') selectBook(log.book)
+      const order = log.payload.result?.order
+      toast(
+        order
+          ? order.symbol + ' · ' + order.status + ' ' + order.reason
+          : 'Recorded · ' + log.kind + ' #' + log.seq,
+      )
+      return true
+    } catch (e: any) {
+      toast(e.message)
+      status()
+      return false
+    }
+  }
+  function changeDesk(d: Partial<Workspace>) {
+    save((ws) => ws.map((w, i) => (i === idx ? { ...w, ...d } : w)))
+  }
+  function edit(id: string, f: (t: Tree) => Tree | null) {
+    save((ws) => ws.map((w, i) => (i === idx ? { ...w, tree: mod(w.tree, id, f) || w.tree } : w)))
+  }
+  function need(s: string, force = false) {
+    if (!valid(s) || running.current.has(s) || (!force && requested.current.has(s))) return
+    requested.current.add(s)
+    running.current.add(s)
+    api('/data?kind=daily&s=' + encodeURIComponent(s) + (force ? '&refresh=1' : ''))
+      .then((q) => {
+        update((prev) => ({ ...prev, [s]: q }))
+        fail((prev) => {
+          const next = { ...prev }
+          delete next[s]
+          return next
+        })
+      })
+      .catch((e) => fail((prev) => ({ ...prev, [s]: e.message })))
+      .finally(() => running.current.delete(s))
+  }
+  function reload(force = true) {
+    const all = [symbol, ...(b?.positions.map((p) => p.symbol) || []), ...requested.current]
+    requested.current.clear()
+    new Set(all).forEach((s) => need(s, force))
+    refresh((v) => v + 1)
+    status()
+  }
+  useEffect(() => {
+    const i = setInterval(() => reload(false), 300000)
+    return () => clearInterval(i)
+  }, [symbol, b?.id])
+  const pending =
+    state?.events
+      .filter((e) => e.kind === 'forecast' && !e.score)
+      .map((e) => e.payload.input.report.symbol)
+      .join(' ') || ''
+  const holdings = b?.positions.map((p) => p.symbol).join(' ') || ''
+  useEffect(() => {
+    need(symbol)
+    pending.split(' ').forEach((s) => need(s))
+    holdings.split(' ').forEach((s) => need(s))
+    alerts.forEach((a) => need(a.s))
+    nodes.forEach((n) => {
+      if (n.locked) need(n.locked)
+    })
+    if (b) need(b.rules.benchmark)
+    if (nodes.some((n) => ['DNA', 'RLY', 'EQ', 'LAB'].includes(n.fn)))
+      'SPY QQQ TLT GLD EFA XLK XLE IWM EURUSD=X ^N225'.split(' ').forEach((s) => need(s))
+  }, [
+    symbol,
+    pending,
+    holdings,
+    alerts,
+    b?.rules.benchmark,
+    nodes.map((n) => n.fn + (n.locked || '')).join(),
+  ])
+  function pick(s: string) {
+    changeDesk({ symbol: s })
+    need(s)
+  }
+  function run(input: string, newTab = false) {
+    try {
+      const c = command(input, symbol)
+      const same = nodes.find((n) => n.fn === c.fn && !n.locked)
+      const target =
+        nodes.find((n) => n.id === (zoom || active)) ?? nodes.find((n) => n.fn === 'GP') ?? nodes[0]
+      const leaf = same && !newTab ? same : target
+      if (c.symbol !== symbol) pick(c.symbol)
+      if (newTab) {
+        edit(leaf.id, (t) => x(50, t, pane(c.fn)))
+        expand('')
+      } else {
+        if (!same) edit(leaf.id, (t) => ({ ...t, fn: c.fn, locked: undefined }))
+        if (zoom) expand(leaf.id)
+        focus(leaf.id)
+        const element = document.getElementById(leaf.id)
+        element?.scrollIntoView({ block: 'nearest' })
+        element?.querySelector('.body')?.scrollTo(0, 0)
+      }
+      const key = (flags(c.fn) ? c.symbol + ' ' : '') + c.fn
+      remember((h) => [key, ...h.filter((v) => v !== key)].slice(0, 30))
+    } catch (e: any) {
+      toast(e.message)
+    }
+  }
+  function tab(i: number) {
+    goTo(i)
+    expand('')
+    focus('')
+    config(false)
+    create(false)
+  }
+  function tree(t: Tree): React.ReactNode {
+    if (!('fn' in t)) {
+      const { dir, id, ratio } = t
+      return (
+        <div
+          key={id}
+          className={'split ' + dir}
+          style={{
+            [dir === 'x' ? 'gridTemplateColumns' : 'gridTemplateRows']:
+              ratio + 'fr 5px ' + (100 - ratio) + 'fr',
+          }}
+        >
+          {tree(t.a)}
+          <div
+            className="divider"
+            onPointerDown={(e) => {
+              const el = e.currentTarget,
+                rect = el.parentElement!.getBoundingClientRect()
+              el.setPointerCapture(e.pointerId)
+              el.onpointermove = (p) => {
+                const value =
+                  dir === 'x' ? (p.clientX - rect.left) / rect.width : (p.clientY - rect.top) / rect.height
+                edit(id, (t) => ({
+                  ...t,
+                  ratio: Math.round(Math.max(0.14, Math.min(0.86, value)) * 1000) / 10,
+                }))
+              }
+              el.onlostpointercapture = () => (el.onpointermove = null)
+            }}
+          />
+          {tree(t.b)}
+        </div>
+      )
+    }
+    const id = t.id,
+      s = t.locked || symbol,
+      fn = t.fn
+    return (
+      <section
+        key={id}
+        id={id}
+        className={active === id ? 'active' : ''}
+        onPointerDown={() => focus(id)}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault()
+          const other = nodes.find((n) => n.id === e.dataTransfer.getData('text/plain'))
+          if (!other || other === t) return
+          edit(id, () => ({ ...other, id }))
+          edit(other.id, () => ({ ...t, id: other.id }))
+        }}
+      >
+        <header draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', id)}>
+          <GripVertical className="grip" size={13} />
+          <select
+            title="Change function"
+            aria-label={'Function ' + fn}
+            value={fn}
+            style={{ width: fn.length * 0.68 + 1.8 + 'em' }}
+            onChange={(e) => edit(id, () => ({ ...t, fn: e.target.value as Fn }))}
+          >
+            {fnKeys.map((f) => (
+              <option key={f} value={f}>
+                {f === fn ? f : f + ' · ' + functions[f]}
+              </option>
+            ))}
+          </select>
+          <h2>
+            {functions[fn]}
+            {flags(fn) && <b> / {s}</b>}
+          </h2>
+          {flags(fn) && (
+            <button
+              title={t.locked ? 'Relink' : 'Pin instrument'}
+              className={t.locked ? '' : 'linked'}
+              onClick={() => edit(id, () => ({ ...t, locked: t.locked ? undefined : s }))}
+            >
+              {t.locked ? <Unlink /> : <Link2 />}
+            </button>
+          )}
+          <button
+            title="Export table CSV"
+            onClick={() => {
+              if (!csv(document.getElementById(id)!, fn + '-' + s))
+                toast('No table in this view. Use HP for historical prices.')
+            }}
+          >
+            <Download />
+          </button>
+          {!zoom && (
+            <>
+              <button title="Split horizontally" onClick={() => edit(id, (n) => x(50, n, pane('MON')))}>
+                <Columns2 />
+              </button>
+              <button title="Split vertically" onClick={() => edit(id, (n) => y(50, n, pane('NEWS')))}>
+                <Rows2 />
+              </button>
+            </>
+          )}
+          <button
+            title="Open independent window"
+            onClick={() =>
+              window.open(
+                '/?fn=' + fn + '&s=' + encodeURIComponent(s) + '&account=' + b?.id + '&w=' + uid(),
+                '_blank',
+                'width=1030,height=720',
+              )
+            }
+          >
+            <ExternalLink />
+          </button>
+          <button title="Expand or restore" onClick={() => expand(zoom ? '' : id)}>
+            {zoom ? <Minimize2 /> : <Maximize2 />}
+          </button>
+          {nodes.length > 1 && (
+            <button
+              title="Close panel"
+              onClick={() => {
+                edit(id, () => null)
+                expand('')
+              }}
+            >
+              <X />
+            </button>
+          )}
+        </header>
+        <div className="body">
+          <Content
+            fn={fn}
+            s={s}
+            key={
+              fn +
+              (['GP', 'NEWS', 'FA', 'DES', 'GIP', 'LAB', 'EQ', 'SHIFT', 'FCST', 'CORR', 'RV'].includes(fn)
+                ? s
+                : '')
+            }
+          />
+        </div>
+      </section>
+    )
+  }
+  if (!state || !b)
+    return (
+      <Empty>
+        Connecting to GSA on loopback… <button onClick={status}>Retry</button>
+      </Empty>
+    )
+  const { nav } = valuation(b, feed),
+    r = risk(b, feed)
+  let review = '—'
+  if (r)
+    try {
+      const a = allocate(b, r)
+      review = a.reasons.length ? 'Hold' : a.trades.filter(Boolean).length + ' proposed'
+    } catch {
+      review = 'Infeasible'
+    }
+  const hits = alerts.filter(
+    (a) => !stale(feed[a.s]) && (a.above ? last(feed[a.s])! > a.price : last(feed[a.s])! < a.price),
+  ).length
+  const staleCount = Object.values(feed).filter((q) => stale(q)).length
+  return (
+    <Desk.Provider
+      value={{
+        b,
+        feed,
+        state,
+        errors,
+        selectBook,
+        run,
+        pick,
+        act,
+        need,
+        epoch,
+        watch,
+        alerts,
+        setAlerts,
+        toast,
+        online,
+        star: (s) => watchSet((a) => (a.includes(s) ? a.filter((x) => x !== s) : [...a, s])),
+      }}
+    >
+      <main className={dense ? 'dense' : ''} style={{ fontSize: font }}>
+        <nav>
+          <div className="brand" title="Globally Secured Assets">
+            <svg width="26" height="25" viewBox="0 0 26 25">
+              <path fill="currentColor" d="M7 1H25L22 6H10L5 14L8 19H17L19 15H11L14 10H26L19 24H5L0 14Z" />
+            </svg>
+            GSA
+          </div>
+          <div className="desks">
+            {workspaces.map((w, i) => (
+              <button key={i} className={i === idx ? 'current' : ''} onClick={() => tab(i)}>
+                {w.name}
+              </button>
+            ))}
+            <button
+              title="New workspace"
+              onClick={() => {
+                create(!newDesk)
+                config(false)
+              }}
+            >
+              <Plus size={15} />
+            </button>
+          </div>
+          <Clock />
+          <button className="icon" title="Alerts" onClick={() => run('ALRT')}>
+            <Bell size={16} />
+            {hits || ''}
+          </button>
+          <button
+            className="icon"
+            title="Workspace settings"
+            onClick={() => {
+              config(!settings)
+              create(false)
+            }}
+          >
+            <Settings2 size={16} />
+          </button>
+          <button className={'mode ' + (state.halt ? 'halt' : '')} onClick={() => run('EXEC')}>
+            {state.halt ? 'HALTED' : 'PAPER'}
+          </button>
+          <button className="stop" title="Halt all paper fills" onClick={() => act({ kind: 'stop' })}>
+            <OctagonPause size={16} />
+          </button>
+        </nav>
+        {newDesk && (
+          <form
+            className="popover"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const name = String(new FormData(e.currentTarget).get('name'))
+              save([...workspaces, { ...structuredClone(desk), name }])
+              tab(workspaces.length)
+            }}
+          >
+            <input name="name" maxLength={22} required autoFocus placeholder="New desk name" />
+            <button className="primary">Duplicate workspace</button>
+          </form>
+        )}
+        {settings && (
+          <div className="popover">
+            <label>
+              Text size{' '}
+              <input type="range" min={11} max={15} value={font} onChange={(e) => scale(+e.target.value)} />{' '}
+              {font}
+            </label>
+            <label>
+              <input type="checkbox" checked={dense} onChange={() => density(!dense)} /> Compact tables
+            </label>
+            <button
+              onClick={() => {
+                changeDesk({ tree: initial()[Math.min(idx, 3)].tree })
+                tab(idx)
+              }}
+            >
+              Restore default layout
+            </button>
+            {workspaces.length > 1 && (
+              <button
+                onClick={() => {
+                  save(workspaces.filter((_, i) => i !== idx))
+                  tab(0)
+                }}
+              >
+                Remove this workspace
+              </button>
+            )}
+          </div>
+        )}
+        <CommandBar s={symbol} history={history} />
+        <div className="workspace">{tree(nodes.find((n) => n.id === zoom) ?? desk.tree)}</div>
+        <footer>
+          <button onClick={() => run('EXEC')} className={online ? 'up' : 'dn'}>
+            ● {online ? 'LOCAL' : 'OFFLINE'}
+          </button>
+          <button onClick={() => run('PORT')}>
+            {b.name} · ${num(nav)} · {b.positions.length} held
+          </button>
+          <button onClick={() => run('RISK')}>Vol {r ? num(r.vol * 100, 1) + '%' : '—'}</button>
+          <button onClick={() => run('ALLOC')}>{review}</button>
+          <button onClick={() => run('DATA')}>
+            Daily / delayed · {Object.keys(feed).length} loaded{' '}
+            {staleCount ? ' · ' + staleCount + ' stale' : ''}{' '}
+            {Object.keys(errors).length ? ' · ' + Object.keys(errors).length + ' errors' : ''}
+          </button>
+          <span className="spacer" />
+          <span>
+            Active security <b>{symbol}</b>
+          </span>
+          <button
+            title="Refresh marks"
+            onClick={() => {
+              reload()
+              toast('Refreshing daily observations')
+            }}
+          >
+            <RefreshCw size={12} /> Refresh
+          </button>
+          <button onClick={() => run('HELP')}>
+            <CircleHelp size={13} /> Help
+          </button>
+        </footer>
+        {msg && (
+          <button className="toast" onClick={() => notify('')}>
+            {msg} ×
+          </button>
+        )}
+      </main>
+    </Desk.Provider>
+  )
+}
+const uidWindow = query.get('w') || 'default'
+createRoot(document.getElementById('root')!).render(<App />)
