@@ -19,7 +19,7 @@ import {
   CircleHelp,
   Settings2,
 } from 'lucide-react'
-import { type Fn, type Feed, command, functions, stale, last, valid } from './model.ts'
+import { type Fn, type View, views, type Feed, command, functions, stale, last, valid } from './model.ts'
 import {
   Desk,
   type Context,
@@ -36,6 +36,7 @@ import { Connections, Dataset } from './datasets.tsx'
 import { Discovery } from './discovery.tsx'
 import { Chart } from './chart.tsx'
 import { Monitor, Sectors, Alerts, Intelligence } from './market.tsx'
+import { StrategyView } from './StrategyView.tsx'
 import { DemoView } from './DemoView.tsx'
 import { Portfolio } from './portfolio.tsx'
 import { Trading, BrokerStatus } from './trading/Trading.tsx'
@@ -82,11 +83,12 @@ const fnKeys = Object.keys(functions) as Fn[]
 const starter = isolated
   ? [{ name: 'Window', symbol: query.get('s') || 'NVDA', tree: pane(single) }]
   : initial()
-function Content({ fn, s }: { fn: Fn; s: string }) {
+function Content({ fn, s, selectView }: { fn: Fn; s: string; selectView: (x: View) => void }) {
   const { feed, errors, run, need, state } = useDesk()
   if (['WORLD', 'MON', 'WEI', 'FX', 'EQS'].includes(fn)) return <Monitor fn={fn} s={s} />
   if (['ECO', 'ERN', 'RV', 'CORR'].includes(fn)) return <Discovery fn={fn} s={s} />
   if (['BOC', 'BLS', 'WB', 'COT', 'FRED', 'TAPE', 'FMP'].includes(fn)) return <Dataset fn={fn} s={s} />
+  if (Object.hasOwn(views, fn)) return <StrategyView view={fn as View} select={selectView} />
   if (fn === 'DEMO') return <DemoView />
   if (fn === 'TRADE' || fn === 'PORT') return <Trading s={s} positions={fn === 'PORT'} />
   if (fn === 'SECT') return <Sectors />
@@ -676,7 +678,14 @@ function App() {
               title="Open independent window"
               onClick={() =>
                 window.open(
-                  '/?fn=' + fn + '&s=' + encodeURIComponent(s) + '&account=' + b?.id + '&w=' + uid(),
+                  '/?fn=' +
+                    encodeURIComponent(fn) +
+                    '&s=' +
+                    encodeURIComponent(s) +
+                    '&account=' +
+                    b?.id +
+                    '&w=' +
+                    uid(),
                   '_blank',
                   'width=1030,height=720',
                 )
@@ -702,10 +711,11 @@ function App() {
         </header>
         <div className="body">
           <Content
+            selectView={(next) => edit(id, () => ({ ...t, fn: next }))}
             fn={fn}
             s={s}
             key={
-              fn +
+              (Object.hasOwn(views, fn) ? 'performance' : fn) +
               ([
                 'GP',
                 'NEWS',

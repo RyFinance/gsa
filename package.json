@@ -1,6 +1,6 @@
 {
   "name": "gsa",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -18,7 +18,8 @@
     "qa:models": "node tests/models.mjs",
     "qa:chart": "node tests/chart.mjs",
     "qa:native": "node tests/native.mjs",
-    "qa:demo": "node tests/demo.mjs"
+    "qa:demo": "node tests/demo.mjs",
+    "qa:strategy": "node tests/strategy.mjs"
   },
   "dependencies": {
     "@stoqey/ib": "^1.6.15",

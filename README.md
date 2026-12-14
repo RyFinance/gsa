@@ -30,6 +30,12 @@ Enter **DEMO** or use the DEMO button on the Execution desk. Expand the pane for
 
 Choose a three-, five- or eight-year sample to rerun 10,000 simulated years. Hover over the return distribution to inspect the count in each interval. **Refresh prices** reloads the underlying history. The demo uses public data and a local worker. It cannot submit orders or change broker or simulator holdings. See [simulation assumptions](docs/status.md#demo-risk-model).
 
+## Active strategy research
+
+Type **PERF**, or select PERF from DEMO. Choose a profile, a three-, five- or eight-year sample and a trading cost multiplier. The tabs preserve those selections. Hover over the history for daily values or change the third comparison. **BENCH** separates rebalancing from the active signals and tests all 21 cycle offsets. **PRES** measures losses over matched dates. Select Continuous to check results with positions carried into each event.
+
+The active rule reduces exposure to assets lagging BIL and cuts risk when recent volatility rises. It uses preceding closes and applies costs on buys and sells. These hypothetical portfolios are separate from broker positions and simulator orders. See the [research methodology](docs/strategy.md) for calculation details, test scope and limitations.
+
 ## Chart controls
 
 Wheel or pinch to zoom, then drag to pan. Expand a panel or widen the window to reveal more history at the current zoom. Double-click the plot or use Reset to return to the selected preset. Daily charts fetch up to ten years when you choose 5Y or 10Y or approach the start of the initial two years. Actual coverage depends on listing history and feed availability. Intraday charts use 15-minute bars. Add a symbol in **+ Compare** for percentage price changes from the first common session in view. The visible date range and number of bars appear below the chart.
@@ -49,6 +55,12 @@ Wheel or pinch to zoom, then drag to pan. Expand a panel or widen the window to 
 | NVDA GP, GIP, HP, DVD | Daily bars, extended-session 15-minute bars, price table, distributions and splits |
 | NVDA DES, FA, RV, FIL, CN | Security metadata, annual and quarterly accounts, peer multiples, optional filings and headlines |
 | POS, PORT, RISK, DNA, CORR | Broker positions, marginal variance shares, factor proxies and paired correlations |
+| PERF, ACTIVE | Net performance, comparison chart and daily, monthly, quarterly, year-to-date and calendar returns |
+| P&L, PNL, ATTR | Realized and unrealized USD gains, distributions, expenses, holding contributions and estimated US sector exposures |
+| PRES, DD | Matched losses, event replays, peak-to-trough paths, time underwater and recovery |
+| BENCH, EFF, EXPOSURE | Passive controls, timing sensitivity, risk-adjusted results, correlations and variance shares |
+| MC, STRESS | Paired simulations, conditional tail protection and five hypothetical cross-asset shocks |
+| COST, WEALTH | Turnover, slippage, commissions, drag, deposits, withdrawals, inflation and future purchasing power |
 | DEMO | Multi-asset test portfolios, historical events, one-year Monte Carlo and loss contributions |
 | MDT, ALLOC, SCEN | Versioned limits, candidate trades, single-name and market shocks, worst paired day, reverse loss thresholds |
 | TRADE, OMS | Desktop broker account, order review, fills, cancel and revise, emergency stop and audit |
@@ -84,12 +96,13 @@ Enter **NVDA GIP**, then choose **Massive** in the source selector. GSA requests
 npm run verify
 npm run qa:models
 npm run qa:demo
+npm run qa:strategy
 npm run qa:chart
 npm run qa
 npm run desktop
 npm run qa:native
 ```
 
-Unit tests use isolated deterministic test data and temporary SQLite stores. Browser tests require installed Chrome and network access. They use isolated services on ports 8897, 8898 and 8899, exercise actual provider responses, submit only to an isolated simulator, restart the service and save local screenshots to the ignored qa-artifacts folder. Delays and outages can cause failures. The demo check writes a local report covering all nine combinations to `qa-artifacts/demo-report.md`. No market data or test ledgers are checked in.
+Unit tests use isolated deterministic test data and temporary SQLite stores. Browser tests require installed Chrome and network access. They use isolated services on ports 8895, 8897, 8898 and 8899, exercise actual provider responses, submit only to an isolated simulator, restart the service and save local screenshots to the ignored qa-artifacts folder. Delays and outages can cause failures. The demo check writes a local report covering all nine combinations to `qa-artifacts/demo-report.md`. The strategy check writes paired comparisons to `qa-artifacts/strategy-report.md`. No market data or test ledgers are checked in.
 
 See [design and acceptance plan](docs/design.md) and [methods, coverage and gaps](docs/status.md). MIT for original code. The build generates third-party notices and includes them in the app. Charts use [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/).

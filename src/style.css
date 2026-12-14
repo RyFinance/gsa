@@ -1229,3 +1229,53 @@ header .panel-tools {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.strategy .metrics span {
+  min-width: 7.5em;
+}
+.strategy .metrics b {
+  font-size: 1.18em;
+}
+.strategy .metrics b span {
+  display: inline;
+  font: inherit;
+}
+.strategy-tabs {
+  font-family: var(--mono);
+  border-bottom: 1px solid var(--line);
+}
+.strategy-plot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  padding: 1em;
+  font: 0.93em var(--mono);
+  color: var(--dim);
+  border-bottom: 1px solid var(--line);
+}
+.strategy-plot > div {
+  height: clamp(150px, 21cqw, 295px);
+  cursor: crosshair;
+}
+.strategy-plot aside,
+.strategy-plot footer {
+  display: flex;
+  justify-content: space-between;
+}
+.strategy-plot aside {
+  flex-direction: column;
+  text-align: right;
+}
+.strategy-plot footer {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+@container (max-width:520px) {
+  .strategy-plot footer span:nth-child(even) {
+    display: none;
+  }
+  .strategy .metrics {
+    gap: 0.7em;
+  }
+}

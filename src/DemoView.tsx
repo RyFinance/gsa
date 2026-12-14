@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { assets, capital, mixes, paths, block, horizon, type Profile, type Report } from './demo.ts'
-import { num, pc, pct, signed, tone, Empty } from './ui.tsx'
+import { num, pc, pct, signed, tone, Empty, Nav } from './ui.tsx'
 
 function Distribution({ r }: { r: Report }) {
   const [hover, focus] = useState<number>()
@@ -243,6 +243,7 @@ export function DemoView() {
     <div className="demo">
       <div className="tools">
         <b>DEMO · $100,000</b>
+        <Nav items={['PERF']} />
         {(Object.keys(mixes) as Profile[]).map((x) => (
           <button className={x === profile ? 'chosen' : ''} key={x} onClick={() => choose(x)}>
             {x}

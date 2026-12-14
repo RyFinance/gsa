@@ -54,7 +54,7 @@ export function panel(quotes: Quote[]) {
   )
   return { dates, prices, gaps }
 }
-type Panel = ReturnType<typeof panel>
+export type Panel = ReturnType<typeof panel>
 export function replayEvent(p: Panel, weights: number[], name: string, start: string, end: string) {
   const i = p.dates.indexOf(start),
     j = p.dates.indexOf(end)
@@ -76,6 +76,13 @@ export const paths = 10000,
   horizon = 252
 // Paired circular blocks give each observed session equal sampling probability.
 // Keep the same sampled dates for every asset and every profile.
+export function sampler(size: number) {
+  let seed = 20250402
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    return Math.floor((seed / 4294967296) * size)
+  }
+}
 export function bootstrap(factors: number[][], weights: number[], n = paths) {
   if (
     !Number.isInteger(n) ||
@@ -87,11 +94,7 @@ export function bootstrap(factors: number[][], weights: number[], n = paths) {
     factors.some((f) => f.length !== weights.length || f.some((x) => !Number.isFinite(x) || x <= 0))
   )
     throw Error('Invalid simulation history or weights')
-  let seed = 20250402
-  const random = () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
+  const draw = sampler(factors.length)
   const results: { ret: number; dd: number; assets: number[] }[] = []
   for (let i = 0; i < n; i++) {
     const levels = weights.map(() => 1)
@@ -100,7 +103,7 @@ export function bootstrap(factors: number[][], weights: number[], n = paths) {
       nav = 1,
       idx = 0
     for (let t = 0; t < horizon; t++) {
-      if (t % block === 0) idx = Math.floor(random() * factors.length)
+      if (t % block === 0) idx = draw()
       const f = factors[idx]
       idx = (idx + 1) % factors.length
       nav = 0

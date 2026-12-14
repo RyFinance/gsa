@@ -45,6 +45,21 @@ export const labels: Record<string, string> = {
   XLB: 'Materials',
   XLRE: 'Real estate',
 }
+export const views = {
+  PERF: 'Strategy performance',
+  'P&L': 'Profit and loss',
+  PRES: 'Capital preservation',
+  ATTR: 'Return attribution',
+  BENCH: 'Benchmarks',
+  DD: 'Drawdowns',
+  EFF: 'Risk-adjusted returns',
+  MC: 'Paired Monte Carlo',
+  STRESS: 'Stress scenarios',
+  COST: 'Trading costs',
+  WEALTH: 'Wealth projection',
+  EXPOSURE: 'Strategy risk',
+}
+export type View = keyof typeof views
 export const functions = {
   WORLD: 'World markets',
   ECO: 'Economic calendar',
@@ -73,6 +88,7 @@ export const functions = {
   FX: 'Currency monitor',
   MON: 'Watchlist',
   EQS: 'Equity screener',
+  ...views,
   DEMO: 'Demo portfolio · Monte Carlo',
   PORT: 'Broker positions',
   RISK: 'Risk attribution',
@@ -101,6 +117,8 @@ const aliases: Record<string, Fn> = {
   W: 'WORLD',
   CHART: 'GP',
   POS: 'PORT',
+  PNL: 'P&L',
+  ACTIVE: 'PERF',
   YCRV: 'YC',
   TOP: 'NEWS',
   RELAY: 'RLY',

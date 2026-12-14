@@ -1,4 +1,4 @@
-# Implementation status · v0.6
+# Implementation status · v0.7
 
 ## Operational in this build
 
@@ -7,6 +7,8 @@ The default desks are Markets, Research and Execution. Legacy imported snapshots
 The local terminal, typed commands, native windows, docked panes, persistent layout trees, financial monitor, linked company research, calendars, broker position display, USD valuation, limit checks, paper orders and event storage work independently. The desktop uses AppKit, WKWebView, React and TypeScript. Node runs the SQLite writer and data providers. SQLite transactions atomically record portfolio revisions and events. A unique request ID prevents replay. A stale revision, invalid payload or failed transaction cannot commit a second fill.
 
 The simulator buys and sells whole shares and uses weighted-average cost. Fill model = completed mark × (1 ± (half spread + slippage) / 10,000), rounded to four decimals. Commission is charged per clip. Cash and realized P&L are rounded to cents. Each attempt rechecks all holdings, eligibility, price age, available cash, size, concentration on buys, turnover, restrictions, no shorts and global stop. Open orders do not reserve cash. Only one working order per symbol is allowed in each portfolio. Matching is manual. No settlement queue, tax lots, intrabar price path, borrow, broker reconciliation or automatic corporate-action posting. Account holders must reconcile splits, distributions and cash externally.
+
+The [active strategy research suite](strategy.md) is available from PERF. It uses demo allocations and runs entirely apart from broker order entry.
 
 ## Demo risk model
 
