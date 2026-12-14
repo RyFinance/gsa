@@ -1,16 +1,32 @@
-# GSA · Globally Secured Assets
+![GSA · Globally Secured Assets](docs/assets/gsa.svg)
 
-A standalone macOS terminal for market research, broker positions, risk analysis and order management. The desktop **TRADE** ticket can send real orders through IBKR and Alpaca. Read the [trading guide](docs/trading.md) before connecting. Its name does not imply protection of capital.
+[![Verify](https://github.com/RyFinance/gsa/actions/workflows/verify.yml/badge.svg)](https://github.com/RyFinance/gsa/actions/workflows/verify.yml)
+**macOS** &nbsp;·&nbsp; Swift + TypeScript &nbsp;·&nbsp; [MIT](LICENSE)
 
-## Start
+**GSA is a local market research terminal for macOS.** Link charts to company filings and news, replay a selloff across 11 assets, or measure what an allocation rule adds after costs. The desktop app also supports manual order entry through IBKR and Alpaca.
 
-On macOS with Node 24.4+ and Xcode Command Line Tools, run from the GSA checkout.
+[Quick start](#quick-start) &nbsp; / &nbsp; [Commands](#function-directory) &nbsp; / &nbsp; [Data connections](#data-connections) &nbsp; / &nbsp; [Strategy methodology](docs/strategy.md) &nbsp; / &nbsp; [Broker guide](docs/trading.md)
+
+![GSA benchmark screen comparing an active allocation, buy and hold, and periodic rebalancing](docs/assets/benchmarks.png)
+
+*The BENCH view shows a hypothetical $100,000 portfolio. In this sample, the active rule reduced drawdowns and finished behind holding. [See how the comparison works](docs/strategy.md).*
+
+## Quick start
+
+Install Node.js 24.4 or newer and the Xcode Command Line Tools on macOS. Public research and demo portfolios work without broker credentials.
 
 ```sh
+git clone https://github.com/RyFinance/gsa.git
+cd gsa
 npm ci
 npm run desktop
 open dist/GSA.app
 ```
+
+Press **⌘K** and enter **DEMO** for a sample portfolio. Try **BENCH** to compare strategies, **PRES** to inspect losses over the same dates, or **NVDA GP** to explore a price chart.
+
+> [!WARNING]
+> The desktop **TRADE** ticket can send real orders. Live order routing has only been exercised with test fixtures. Read the [broker guide](docs/trading.md) before connecting an account. Simulations cannot guarantee future performance or protect capital.
 
 The app embeds the compiled interface and service, records the local Node executable path and runs its own loopback process. Rebuild after moving or replacing Node. The app is signed locally, not notarized for public distribution. For a browser session use `npm start` and open [127.0.0.1:8876](http://127.0.0.1:8876). Quit the Mac app before using the same port. Closing the last app window stops its child service. Local simulator orders persist without matching. Resting broker orders can still fill. No background agent or unattended execution runs.
 

@@ -1,4 +1,4 @@
-# Broker trading in GSA 0.3
+# Broker trading in GSA
 
 **Development build.** Live routes can transmit real orders. An Alpaca paper snapshot was verified. Order routing was tested with local fixtures. Broker acceptance, entitlements, settlement, real fills and reconnection across actual sessions remain unverified. Start with an isolated broker test account and compare each state in the broker's own interface. Keep direct broker access available.
 
